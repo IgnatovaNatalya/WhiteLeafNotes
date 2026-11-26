@@ -280,10 +280,8 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
      * Очищает все подсветки (заголовок и контент).
      */
     private fun clearHighlights() {
-        // Очищаем заголовок
-        val titleText = titleEditText.text as? Spannable ?: return
-        titleText.getSpans(0, titleText.length, BackgroundColorSpan::class.java)
-            .forEach { titleText.removeSpan(it) }
+        // Очищаем заголовок - устанавливаем обычный текст без Spannable
+        titleEditText.setText(titleEditText.text.toString())
         
         // Очищаем контент в RecyclerView
         blockAdapter.clearAllHighlights(binding.noteEditRecycler)
@@ -472,11 +470,8 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
     private fun renderSearchResults(state: SearchState) {
         val note = viewModel.getNote() ?: return
 
-        // Устанавливаем заголовок без подсветки
-        titleEditText.setText(note.title, TextView.BufferType.SPANNABLE)
-
-        // Подсвечиваем все TITLE match одним цветом
-        highlightAllTitleMatches(state)
+        // Устанавливаем заголовок с подсветкой всех TITLE match
+        highlightAndSetTitle(note.title, state)
 
         // Подсвечиваем все CONTENT match одним цветом
         val allMatches = state.matches
@@ -490,26 +485,53 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
             // Получаем текущий match
             val currentMatch = allMatches[state.currentMatchIndex]
             
-            // Скроллим к текущему match
+            // Скроллим к текущему match и устанавливаем selection
             scrollToCurrentMatch(currentMatch)
-            
-            // Устанавливаем selection в заголовке если match в заголовке
-            // Текущее вхождение выделяется через setSelection (системная подсветка)
-            if (currentMatch.target == SearchMatchTarget.TITLE) {
-                titleEditText.post {
-                    val safeStart = currentMatch.start.coerceIn(0, titleEditText.text.length)
-                    val safeEnd = currentMatch.end.coerceIn(0, titleEditText.text.length)
-                    if (safeStart < safeEnd) {
-                        titleEditText.setSelection(safeStart, safeEnd)
-                    }
-                }
-            }
         }
 
         buttonScroll.visibility = View.GONE
         llMatchButtons.visibility = if (allMatches.size > 1) View.VISIBLE else View.GONE
         prevButton.isEnabled = state.currentMatchIndex > 0
         nextButton.isEnabled = state.currentMatchIndex < allMatches.lastIndex
+    }
+
+    /**
+     * Устанавливает заголовок с подсветкой всех TITLE match.
+     * Текущий TITLE match дополнительно выделяется через setSelection.
+     */
+    private fun highlightAndSetTitle(title: String, state: SearchState) {
+        val spannable = android.text.SpannableString(title)
+        
+        // Подсвечиваем все TITLE match одним цветом
+        for ((start, end, target) in state.matches) {
+            if (target == SearchMatchTarget.TITLE) {
+                if (start >= 0 && end <= spannable.length && start < end) {
+                    spannable.setSpan(
+                        BackgroundColorSpan(highlightColor),
+                        start,
+                        end,
+                        Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                }
+            }
+        }
+        
+        titleEditText.setText(spannable, TextView.BufferType.SPANNABLE)
+        
+        // Устанавливаем selection на текущий TITLE match (выделяем всю фразу)
+        val currentMatch = state.matches[state.currentMatchIndex]
+        if (currentMatch.target == SearchMatchTarget.TITLE) {
+            titleEditText.post {
+                val safeStart = currentMatch.start.coerceIn(0, titleEditText.text.length)
+                val safeEnd = currentMatch.end.coerceIn(0, titleEditText.text.length)
+                if (safeStart < safeEnd) {
+                    // requestFocus() нужен, чтобы EditText принял setSelection и показал выделение
+                    titleEditText.requestFocus()
+                    // setSelection(start, end) выделяет ВСЮ фразу, а не только курсор
+                    titleEditText.setSelection(safeStart, safeEnd)
+                }
+            }
+        }
     }
 
     /**
@@ -528,35 +550,6 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
     }
 
     /**
-     * Подсвечивает все TITLE match одним цветом.
-     * Текущий TITLE match выделяется через setSelection (системная подсветка).
-     */
-    private fun highlightAllTitleMatches(state: SearchState) {
-        val text = titleEditText.text ?: return
-        val spannable = android.text.SpannableString(text)
-        
-        // Удаляем старую подсветку
-        spannable.getSpans(0, spannable.length, BackgroundColorSpan::class.java)
-            .forEach { spannable.removeSpan(it) }
-        
-        // Подсвечиваем все TITLE match одним цветом
-        for ((start, end, target) in state.matches) {
-            if (target == SearchMatchTarget.TITLE) {
-                if (start >= 0 && end <= spannable.length && start < end) {
-                    spannable.setSpan(
-                        BackgroundColorSpan(highlightColor),
-                        start,
-                        end,
-                        Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                }
-            }
-        }
-        
-        titleEditText.setText(spannable, TextView.BufferType.SPANNABLE)
-    }
-
-    /**
      * Скроллит к текущему match.
      */
     private fun scrollToCurrentMatch(match: SearchMatch) {
@@ -567,6 +560,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
     /**
      * Скроллит к TextBlock, содержащему match в контенте.
+     * Устанавливает подсветку и selection.
      */
     private fun scrollToContentMatch(match: SearchMatch) {
         // Находим позицию блока в RecyclerView
@@ -584,10 +578,13 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                             val targetY = holder.itemView.top + noteScrollView.scrollY
                             noteScrollView.smoothScrollTo(0, targetY)
                             
-                            // Устанавливаем курсор на позицию match
-                            val localOffset = match.start - currentOffset
+
                             holder.highlightText(match.start, match.end, highlightColor)
-                            holder.getEditText()?.setSelection(localOffset)
+                            val et = holder.getEditText()
+                            // setSelection(start, end) выделяет ВСЮ поисковую фразу, а не только курсор
+                            // requestFocus() нужен, чтобы EditText принял setSelection и показал выделение
+                            et?.requestFocus()
+                            et?.setSelection(match.start, match.end)
                         }
                     }
                     return
