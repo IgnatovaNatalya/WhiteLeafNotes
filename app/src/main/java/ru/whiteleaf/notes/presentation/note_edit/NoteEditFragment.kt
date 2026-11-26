@@ -495,17 +495,20 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         // Подсвечиваем все CONTENT match одним цветом
         val allMatches = state.matches
         if (allMatches.isNotEmpty()) {
-            // Очищаем все подсветки контента
-            blockAdapter.clearAllHighlights(binding.noteEditRecycler)
-            
-            // Подсвечиваем ВСЕ CONTENT match одним цветом
-            highlightAllContentMatches(allMatches, highlightColor)
-            
-            // Получаем текущий match
-            val currentMatch = allMatches[state.currentMatchIndex]
-            
-            // Скроллим к текущему match и устанавливаем selection
-            scrollToCurrentMatch(currentMatch)
+            // Дожидаемся рендера RecyclerView перед подсветкой
+            binding.noteEditRecycler.post {
+                // Очищаем все подсветки контента
+                blockAdapter.clearAllHighlights(binding.noteEditRecycler)
+                
+                // Подсвечиваем ВСЕ CONTENT match одним цветом
+                highlightAllContentMatches(allMatches, highlightColor)
+                
+                // Получаем текущий match
+                val currentMatch = allMatches[state.currentMatchIndex]
+                
+                // Скроллим к текущему match и устанавливаем selection
+                scrollToCurrentMatch(currentMatch)
+            }
         }
 
         buttonScroll.visibility = View.GONE
