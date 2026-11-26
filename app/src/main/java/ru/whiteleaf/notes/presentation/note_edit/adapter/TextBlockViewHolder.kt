@@ -87,12 +87,22 @@ class TextBlockViewHolder(
 
     /**
      * Подсвечивает диапазон текста в EditText (добавляет подсветку без удаления существующих).
+     * Копирует существующие BackgroundColorSpan и добавляет новую.
      */
     fun highlightText(start: Int, end: Int, color: Int) {
         val text = editText.text ?: return
         val spannable = SpannableString(text.toString())
         
-        // Добавляем новую подсветку (не удаляя существующие)
+        // Копируем существующие подсветки
+        val existingSpans = text.getSpans(0, text.length, BackgroundColorSpan::class.java)
+        for (span in existingSpans) {
+            val startSpan = text.getSpanStart(span)
+            val endSpan = text.getSpanEnd(span)
+            val flags = text.getSpanFlags(span)
+            spannable.setSpan(span, startSpan, endSpan, flags)
+        }
+        
+        // Добавляем новую подсветку
         if (start >= 0 && end <= spannable.length && start < end) {
             spannable.setSpan(
                 BackgroundColorSpan(color),

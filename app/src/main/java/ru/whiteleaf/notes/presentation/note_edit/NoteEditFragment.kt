@@ -80,6 +80,9 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
     private var focusObserver: ViewTreeObserver? = null
 
     private var highlightColor = 0
+    
+    // Сохраняем поисковый запрос при потере фокуса для восстановления при возврате
+    private var savedSearchQuery: String? = null
 
     override fun createBinding(
         inflater: LayoutInflater,
@@ -191,6 +194,11 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
     fun onFocusChanged(hasFocus: Boolean) {
         if (!hasFocus) {
             //при переходе фокуса, клавиатура скрывается системой
+            
+            // Сохраняем поисковый запрос, если поиск активен
+            if (rootViewModel.isSearching()) {
+                savedSearchQuery = searchView.query.toString().takeIf { it.isNotEmpty() }
+            }
 
             viewModel.updateNoteTitleIfChanged(titleEditText.text.toString()) //Обновляем только заголовок, т.к. контент и так сохраняется при любом изменении
             viewModel.rememberNoteScrollPosition(noteScrollView.scrollY)
@@ -202,6 +210,12 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
             println("DEBUG: NoteEditFragment: Window focus received")
             viewModel.reloadNotePosition()
+            
+            // Восстанавливаем поиск, если он был активен
+            savedSearchQuery?.let { query ->
+                savedSearchQuery = null
+                viewModel.onSearchQuerySubmitted(query)
+            }
         }
     }
 
@@ -280,7 +294,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
      * Очищает все подсветки (заголовок и контент).
      */
     private fun clearHighlights() {
-        // Очищаем заголовок - устанавливаем обычный текст без Spannable
+        // Очищаем заголовок - убираем Spannable, но сохраняем текст
         titleEditText.setText(titleEditText.text.toString())
         
         // Очищаем контент в RecyclerView
@@ -389,7 +403,12 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                     btnLockIndicator.visibility = View.GONE
 
                 val note = state.note
-                titleEditText.setText(note.title)
+                // Когда searchState == null (поиск отменён), используем текущий текст из titleEditText
+                // Это сохраняет изменения заголовка, сделанные пользователем во время поиска
+                val currentTitle = titleEditText.text.toString()
+                if (currentTitle.isEmpty()) {
+                    titleEditText.setText(note.title)
+                }
                 binding.noteEditDate.text = formatDate(note.modifiedAt)
 
                 val searchState = state.searchState
@@ -571,6 +590,10 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                 val blockLength = block.text.length + 2 // +2 для \n\n
                 if (match.start in currentOffset until currentOffset + block.text.length) {
                     // Нашли блок — скроллим к нему
+                    // Вычисляем локальные смещения для этого блока
+                    val localStart = match.start - currentOffset
+                    val localEnd = match.end - currentOffset
+                    
                     binding.noteEditRecycler.post {
                         val holder = binding.noteEditRecycler.findViewHolderForAdapterPosition(i)
                         if (holder is TextBlockViewHolder) {
@@ -578,13 +601,13 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                             val targetY = holder.itemView.top + noteScrollView.scrollY
                             noteScrollView.smoothScrollTo(0, targetY)
                             
-
-                            holder.highlightText(match.start, match.end, highlightColor)
+                            // Используем локальные смещения
+                            holder.highlightText(localStart, localEnd, highlightColor)
                             val et = holder.getEditText()
                             // setSelection(start, end) выделяет ВСЮ поисковую фразу, а не только курсор
                             // requestFocus() нужен, чтобы EditText принял setSelection и показал выделение
                             et?.requestFocus()
-                            et?.setSelection(match.start, match.end)
+                            et?.setSelection(localStart, localEnd)
                         }
                     }
                     return

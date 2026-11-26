@@ -72,13 +72,6 @@ class ContentBlockAdapter :
         items[position] = newBlock
     }
 
-    /**
-     * Точечное обновление текста блока с перерисовкой ViewHolder.
-     */
-    fun updateTextAt(position: Int, text: String) {
-        updateDataOnly(position, text)
-        notifyItemChanged(position)
-    }
 
     /**
      * Обновляет текст блока с debounce (задержкой).
@@ -194,7 +187,10 @@ class ContentBlockAdapter :
 
         val holder = recyclerView.findViewHolderForAdapterPosition(position)
         if (holder is TextBlockViewHolder) {
-            holder.highlightText(match.start, match.end, color)
+            // Вычисляем локальные смещения для этого блока
+            val localStart = match.start - getBlockStartOffset(position)
+            val localEnd = match.end - getBlockStartOffset(position)
+            holder.highlightText(localStart, localEnd, color)
         }
     }
 
@@ -214,6 +210,20 @@ class ContentBlockAdapter :
             }
         }
         return RecyclerView.NO_POSITION
+    }
+
+    /**
+     * Возвращает глобальное смещение начала блока в полном контенте.
+     */
+    private fun getBlockStartOffset(position: Int): Int {
+        var offset = 0
+        for (i in 0 until position) {
+            val block = items.getOrNull(i)
+            if (block is ContentBlock.Text) {
+                offset += block.text.length + 2 // +2 для разделителя \n\n
+            }
+        }
+        return offset
     }
 
     /**
