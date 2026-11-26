@@ -19,7 +19,8 @@ sealed class NoteEditState {
 data class SearchState(
     val query: String,                      // текущий поисковый запрос
     val matches: List<SearchMatch>,         // список всех совпадений включая название и контент
-    val currentMatchIndex: Int              // индекс текущего выделенного совпадения (-1, если нет совпадений)
+    val currentMatchIndex: Int,             // индекс текущего выделенного совпадения (-1, если нет совпадений)
+    val cursorPosition: Int = -1            // позиция курсора в EditText (-1 если не определена)
 )
 
 data class SearchMatch(

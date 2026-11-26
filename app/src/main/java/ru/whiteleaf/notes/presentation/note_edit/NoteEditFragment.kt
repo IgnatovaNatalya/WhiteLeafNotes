@@ -274,8 +274,14 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
         binding.cancelButton.setOnClickListener { findNavController().popBackStack() }
 
-        nextButton.setOnClickListener { viewModel.nextMatch() }
-        prevButton.setOnClickListener { viewModel.previousMatch() }
+        nextButton.setOnClickListener { 
+            val selection = getFocusedEditTextSelection()
+            viewModel.nextMatch(selection)
+        }
+        prevButton.setOnClickListener { 
+            val selection = getFocusedEditTextSelection()
+            viewModel.previousMatch(selection)
+        }
     }
 
     override fun onSearchQueryChanged(query: String) {
@@ -500,21 +506,22 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                 // Очищаем все подсветки контента
                 blockAdapter.clearAllHighlights(binding.noteEditRecycler)
                 
-                // Подсвечиваем ВСЕ CONTENT match одним цветом
-                highlightAllContentMatches(allMatches, highlightColor)
+                // Подсвечиваем ВСЕ CONTENT match ОДИН РАЗ
+                blockAdapter.highlightAllContentMatches(allMatches, highlightColor, binding.noteEditRecycler)
                 
-                // Получаем текущий match
+                // Получаем текущий match и скроллим к нему
                 val currentMatch = allMatches[state.currentMatchIndex]
-                
-                // Скроллим к текущему match и устанавливаем selection
                 scrollToCurrentMatch(currentMatch)
             }
         }
 
         buttonScroll.visibility = View.GONE
-        llMatchButtons.visibility = if (allMatches.size > 1) View.VISIBLE else View.GONE
-        prevButton.isEnabled = state.currentMatchIndex > 0
-        nextButton.isEnabled = state.currentMatchIndex < allMatches.lastIndex
+        llMatchButtons.visibility = if (allMatches.isNotEmpty()) View.VISIBLE else View.GONE
+        
+        // Получаем позицию курсора для обновления кнопок
+        val cursorPos = getFocusedEditTextSelection()
+        prevButton.isEnabled = viewModel.isPreviousButtonEnabled(state, cursorPos)
+        nextButton.isEnabled = viewModel.isNextButtonEnabled(state, cursorPos)
     }
 
     /**
@@ -557,21 +564,6 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
     }
 
     /**
-     * Подсвечивает все CONTENT match одним цветом.
-     */
-    private fun highlightAllContentMatches(matches: List<SearchMatch>, color: Int) {
-        // Очищаем все подсветки сначала
-        blockAdapter.clearAllHighlights(binding.noteEditRecycler)
-        
-        // Подсвечиваем все CONTENT match
-        for (match in matches) {
-            if (match.target == SearchMatchTarget.CONTENT) {
-                blockAdapter.highlightMatch(match, color, binding.noteEditRecycler)
-            }
-        }
-    }
-
-    /**
      * Скроллит к текущему match.
      */
     private fun scrollToCurrentMatch(match: SearchMatch) {
@@ -582,7 +574,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
     /**
      * Скроллит к TextBlock, содержащему match в контенте.
-     * Устанавливает подсветку и selection.
+     * Устанавливает selection (подсветка уже установлена при рендере поиска).
      */
     private fun scrollToContentMatch(match: SearchMatch) {
         // Находим позицию блока в RecyclerView
@@ -592,7 +584,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
             if (block is ContentBlock.Text) {
                 val blockLength = block.text.length + 2 // +2 для \n\n
                 if (match.start in currentOffset until currentOffset + block.text.length) {
-                    // Нашли блок — скроллим к нему
+                    // Нашли блок — скроллим к нему.
                     // Вычисляем локальные смещения для этого блока
                     val localStart = match.start - currentOffset
                     val localEnd = match.end - currentOffset
@@ -604,12 +596,11 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                             val targetY = holder.itemView.top + noteScrollView.scrollY
                             noteScrollView.smoothScrollTo(0, targetY)
                             
-                            // Используем локальные смещения
-                            holder.highlightText(localStart, localEnd, highlightColor)
+                            // Устанавливаем selection (подсветка уже есть)
                             val et = holder.getEditText()
-                            // setSelection(start, end) выделяет ВСЮ поисковую фразу, а не только курсор
-                            // requestFocus() нужен, чтобы EditText принял setSelection и показал выделение
-                            et?.requestFocus()
+                            if (et?.hasFocus() != true) {
+                                et?.requestFocus()
+                            }
                             et?.setSelection(localStart, localEnd)
                         }
                     }
@@ -657,6 +648,32 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
     private fun renderMessage(msg: String) =
         Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+    
+    /**
+     * Возвращает позицию курсора из фокусированного EditText в RecyclerView.
+     * Если нет фокусированного EditText или фокус на заголовке → возвращает -1.
+     * Если есть выделение текста → возвращает позицию начала выделения (значит навигация).
+     * Если курсор без выделения → возвращает -2 (значит ручной ввод).
+     */
+    private fun getFocusedEditTextSelection(): Int {
+        for (i in 0 until blockAdapter.itemCount) {
+            val holder = binding.noteEditRecycler.findViewHolderForAdapterPosition(i)
+            if (holder is TextBlockViewHolder) {
+                val et = holder.getEditText()
+                if (et?.hasFocus() == true) {
+                    val start = et.selectionStart
+                    val end = et.selectionEnd
+                    // Если есть выделение текста → это навигация (setSelection выделил match)
+                    if (start != end) {
+                        return start.coerceAtLeast(0)
+                    }
+                    // Если нет выделения → ручной ввод
+                    return -2
+                }
+            }
+        }
+        return -1
+    }
 
     private fun noteIsNotEmpty() =
         titleEditText.text.toString().trim() != "" || blockAdapter.currentList.any { 

@@ -2,12 +2,10 @@ package ru.whiteleaf.notes.presentation.note_edit.adapter
 
 import android.text.Editable
 import android.text.Spannable
-import android.text.SpannableString
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
 import android.view.View
 import android.widget.EditText
-import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import ru.whiteleaf.notes.domain.model.ContentBlock
 
@@ -74,45 +72,39 @@ class TextBlockViewHolder(
 
     /**
      * Очищает всю подсветку в EditText.
+     * Вызывается только при отмене поиска.
      */
     fun clearHighlight() {
-        val text = editText.text ?: return
-        val spannable = SpannableString(text.toString())
-        
-        spannable.getSpans(0, spannable.length, BackgroundColorSpan::class.java)
-            .forEach { spannable.removeSpan(it) }
-        
-        editText.setText(spannable, TextView.BufferType.SPANNABLE)
+        val editable = editText.text ?: return
+        editable.getSpans(0, editable.length, BackgroundColorSpan::class.java)
+            .forEach { editable.removeSpan(it) }
     }
 
     /**
-     * Подсвечивает диапазон текста в EditText (добавляет подсветку без удаления существующих).
-     * Копирует существующие BackgroundColorSpan и добавляет новую.
+     * Устанавливает подсветку для ВСЕХ matches в текстовом блоке.
+     * Вызывается ОДИН РАЗ при рендере поиска.
+     * Вызывается ПОВТОРНО при отмене поиска и новом поиске.
      */
-    fun highlightText(start: Int, end: Int, color: Int) {
-        val text = editText.text ?: return
-        val spannable = SpannableString(text.toString())
+    fun highlightAllMatches(starts: List<Int>, ends: List<Int>, color: Int) {
+        val editable = editText.text ?: return
         
-        // Копируем существующие подсветки
-        val existingSpans = text.getSpans(0, text.length, BackgroundColorSpan::class.java)
-        for (span in existingSpans) {
-            val startSpan = text.getSpanStart(span)
-            val endSpan = text.getSpanEnd(span)
-            val flags = text.getSpanFlags(span)
-            spannable.setSpan(span, startSpan, endSpan, flags)
+        // Удаляем старые подсветки
+        editable.getSpans(0, editable.length, BackgroundColorSpan::class.java)
+            .forEach { editable.removeSpan(it) }
+        
+        // Устанавливаем новые
+        for (i in starts.indices) {
+            val start = starts[i]
+            val end = ends[i]
+            if (start >= 0 && end <= editable.length && start < end) {
+                editable.setSpan(
+                    BackgroundColorSpan(color),
+                    start,
+                    end,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
         }
-        
-        // Добавляем новую подсветку
-        if (start >= 0 && end <= spannable.length && start < end) {
-            spannable.setSpan(
-                BackgroundColorSpan(color),
-                start,
-                end,
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-        }
-        
-        editText.setText(spannable, TextView.BufferType.SPANNABLE)
     }
 
     override fun toString(): String {

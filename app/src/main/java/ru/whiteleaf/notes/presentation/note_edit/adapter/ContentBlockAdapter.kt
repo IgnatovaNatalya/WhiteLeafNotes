@@ -174,23 +174,37 @@ class ContentBlockAdapter :
     }
 
     /**
-     * Подсвечивает match в соответствующем ViewHolder.
-     * НЕ очищает другие подсветки - вызывающий должен сам управлять очисткой.
+     * Подсвечивает ВСЕ content matches в ViewHolder'ах.
+     * Вызывается ОДИН РАЗ при рендере поиска — все matches для каждого блока подсвечиваются сразу.
      */
-    fun highlightMatch(match: SearchMatch, color: Int, recyclerView: RecyclerView) {
-        val position = when (match.target) {
-            SearchMatchTarget.TITLE -> -1 // Заголовок обрабатывается отдельно в Fragment
-            SearchMatchTarget.CONTENT -> findContentBlockPosition(match.start)
+    fun highlightAllContentMatches(matches: List<SearchMatch>, color: Int, recyclerView: RecyclerView) {
+        // Группируем matches по блокам
+        val blockMatches = mutableMapOf<Int, MutableList<Int>>() // position -> [start, end, start, end, ...]
+        
+        for ((start, end, target) in matches) {
+            if (target != SearchMatchTarget.CONTENT) continue
+            
+            val position = findContentBlockPosition(start)
+            if (position == RecyclerView.NO_POSITION) continue
+            
+            val localStart = start - getBlockStartOffset(position)
+            val localEnd = end - getBlockStartOffset(position)
+            
+            blockMatches.getOrPut(position) { mutableListOf() }.apply {
+                add(localStart)
+                add(localEnd)
+            }
         }
-
-        if (position == RecyclerView.NO_POSITION) return
-
-        val holder = recyclerView.findViewHolderForAdapterPosition(position)
-        if (holder is TextBlockViewHolder) {
-            // Вычисляем локальные смещения для этого блока
-            val localStart = match.start - getBlockStartOffset(position)
-            val localEnd = match.end - getBlockStartOffset(position)
-            holder.highlightText(localStart, localEnd, color)
+        
+        // Подсвечиваем каждый блок ОДИН РАЗ
+        for ((position, indices) in blockMatches) {
+            val holder = recyclerView.findViewHolderForAdapterPosition(position)
+            if (holder is TextBlockViewHolder) {
+                // Разделяем starts и ends
+                val starts = indices.filterIndexed { i, _ -> i % 2 == 0 }
+                val ends = indices.filterIndexed { i, _ -> i % 2 == 1 }
+                holder.highlightAllMatches(starts, ends, color)
+            }
         }
     }
 
