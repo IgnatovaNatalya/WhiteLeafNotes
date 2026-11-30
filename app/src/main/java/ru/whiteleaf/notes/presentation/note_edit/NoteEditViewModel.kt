@@ -143,49 +143,63 @@ class NoteEditViewModel(
 
     // Навигация по совпадениям с учётом позиции курсора
     /**
-     * @param cursorPosition:
-     *   -1 → фокус потерян (экран свёрнут), циклическая навигация от currentMatchIndex
-     *   >= 0 → есть выделение текста (навигация setSelection), циклическая навигация от currentMatchIndex
-     *   -2 → ручной ввод (курсор без выделения), ищем относительно текущего совпадения
+     * @param focusTarget: "title", "content", или null (если фокуса нет)
+     * @param globalCursorPos: глобальная позиция курсора в тексте (-1 если нет фокуса, >=0 если есть)
+     *   -1 → фокус потерян, линейная навигация от currentMatchIndex
+     *   >= 0 с выделением → навигация setSelection, линейная навигация от currentMatchIndex
+     *   -2 → ручной ввод (курсор без выделения), ищем относительно ближайшего вхождения к курсору
      */
-    fun nextMatch(cursorPosition: Int = -1) {
+    fun nextMatch(focusTarget: String?, globalCursorPos: Int) {
         val state = _noteEditState.value
         if (state is NoteEditState.Success && state.searchState != null) {
             val searchState = state.searchState
             if (searchState.matches.isEmpty()) return
-            
+            val currentIndex = searchState.currentMatchIndex
+
             val newIndex = when {
-                cursorPosition == -2 -> {
-                    // Ручной ввод — ищем следующее совпадение ПОСЛЕ текущего
-                    findNextFromCursor(searchState.matches, searchState.currentMatchIndex)
+                focusTarget == null || globalCursorPos >= 0 -> {
+                    // Нет фокуса или есть выделение → линейно (не циклически)
+                    if (currentIndex + 1 < searchState.matches.size) currentIndex + 1
+                    else currentIndex // Уже на последнем
                 }
-                else -> {
-                    // Навигация или фокус потерян — циклически от currentMatchIndex
-                    (searchState.currentMatchIndex + 1) % searchState.matches.size
+                globalCursorPos == -2 -> {
+                    // Ручной ввод → ищем следующее ПОСЛЕ курсора
+                    val nextFromCursor = searchState.matches.indexOfFirst {
+                        focusTarget == it.target.name.lowercase() && it.start > globalCursorPos
+                    }
+                    if (nextFromCursor >= 0) nextFromCursor else currentIndex // Нет следующего, остаёмся
                 }
+                else -> if (currentIndex + 1 < searchState.matches.size) currentIndex + 1 else currentIndex
             }
             postNoteAndSearch(searchState.query, searchState.matches, newIndex)
         }
     }
 
-    fun previousMatch(cursorPosition: Int = -1) {
+    fun previousMatch(focusTarget: String?, globalCursorPos: Int) {
         val state = _noteEditState.value
         if (state is NoteEditState.Success && state.searchState != null) {
             val searchState = state.searchState
             if (searchState.matches.isEmpty()) return
-            
+            val currentIndex = searchState.currentMatchIndex
+
             val newIndex = when {
-                cursorPosition == -2 -> {
-                    // Ручной ввод — ищем предыдущее совпадение ДО текущего
-                    findPreviousFromCursor(searchState.matches, searchState.currentMatchIndex)
+                focusTarget == null || globalCursorPos >= 0 -> {
+                    // Нет фокуса или есть выделение → линейно (не циклически)
+                    if (currentIndex - 1 >= 0) currentIndex - 1
+                    else currentIndex // Уже на первом
                 }
-                else -> {
-                    // Навигация или фокус потерян — циклически от currentMatchIndex
-                    if (searchState.currentMatchIndex - 1 < 0)
-                        searchState.matches.size - 1
-                    else
-                        searchState.currentMatchIndex - 1
+                globalCursorPos == -2 -> {
+                    // Ручной ввод → ищем предыдущее ДО курсора
+                    var prevFromCursor = -1
+                    for (i in currentIndex - 1 downTo 0) {
+                        if (searchState.matches[i].start < globalCursorPos) {
+                            prevFromCursor = i
+                            break
+                        }
+                    }
+                    if (prevFromCursor >= 0) prevFromCursor else currentIndex // Нет предыдущего, остаёмся
                 }
+                else -> if (currentIndex - 1 >= 0) currentIndex - 1 else currentIndex
             }
             postNoteAndSearch(searchState.query, searchState.matches, newIndex)
         }
@@ -220,25 +234,10 @@ class NoteEditViewModel(
         // Если нет совпадений до текущего → идём к последнему
         return matches.lastIndex
     }
-    
-    /**
-     * Возвращает, должна ли быть активна кнопка "следующее".
-     * Активна если: есть хотя бы 2 совпадения.
-     */
-    fun isNextButtonEnabled(searchState: SearchState, cursorPosition: Int = -1): Boolean {
-        return searchState.matches.size > 1
-    }
-    
-    /**
-     * Возвращает, должна ли быть активна кнопка "предыдущее".
-     * Активна если: есть хотя бы 2 совпадения.
-     */
-    fun isPreviousButtonEnabled(searchState: SearchState, cursorPosition: Int = -1): Boolean {
-        return searchState.matches.size > 1
-    }
+
 
     private fun performSearch(query: String) {
-        println("DEBUG: NoteEditVM: perform search, query=query, startContent=$startContentPosition")
+        println("DEBUG: NoteEditVM: perform search, query=$query, startContent=$startContentPosition")
         val note = currentNote ?: return
 
         if (note.title.isEmpty() && note.content.isEmpty()) {

@@ -140,6 +140,11 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
             }
             viewModel.updateNoteContent(content)
         }
+        
+        // Устанавливаем callback для отмены поиска при изменении текста
+        blockAdapter.setOnSearchTextChanged {
+            viewModel.onSearchCleared()
+        }
     }
 
     private fun setupSearchView() {
@@ -275,12 +280,12 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         binding.cancelButton.setOnClickListener { findNavController().popBackStack() }
 
         nextButton.setOnClickListener { 
-            val selection = getFocusedEditTextSelection()
-            viewModel.nextMatch(selection)
+            val (focusTarget, globalCursorPos) = getActiveFocusInfo()
+            viewModel.nextMatch(focusTarget, globalCursorPos)
         }
         prevButton.setOnClickListener { 
-            val selection = getFocusedEditTextSelection()
-            viewModel.previousMatch(selection)
+            val (focusTarget, globalCursorPos) = getActiveFocusInfo()
+            viewModel.previousMatch(focusTarget, globalCursorPos)
         }
     }
 
@@ -300,6 +305,9 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
      * Очищает все подсветки (заголовок и контент).
      */
     private fun clearHighlights() {
+        // Деактивируем режим поиска в адаптере
+        blockAdapter.isSearchActive = false
+        
         // Очищаем заголовок - убираем Spannable, но сохраняем текст
         titleEditText.setText(titleEditText.text.toString())
         
@@ -429,7 +437,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                 if (searchState != null) {
                     //результаты поиска
                     optionsButton.visibility = View.GONE
-                    println("DEBUG: NoteEditFragment: rendering matches")
+                    println("DEBUG: NoteEditFragment: rendering matches, searchState=${searchState?.debugString()}")
                     renderSearchResults(searchState)
                 } else {
                     //Обычный вид
@@ -494,9 +502,14 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
     private fun renderSearchResults(state: SearchState) {
         val note = viewModel.getNote() ?: return
+        
+        println("DEBUG: renderSearchResults: matches.size=${state.matches.size}, currentMatchIndex=${state.currentMatchIndex}")
 
         // Устанавливаем заголовок с подсветкой всех TITLE match
         highlightAndSetTitle(note.title, state)
+        
+        // Активируем режим поиска в адаптере
+        blockAdapter.isSearchActive = true
 
         // Подсвечиваем все CONTENT match одним цветом
         val allMatches = state.matches
@@ -516,12 +529,15 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         }
 
         buttonScroll.visibility = View.GONE
-        llMatchButtons.visibility = if (allMatches.isNotEmpty()) View.VISIBLE else View.GONE
         
-        // Получаем позицию курсора для обновления кнопок
-        val cursorPos = getFocusedEditTextSelection()
-        prevButton.isEnabled = viewModel.isPreviousButtonEnabled(state, cursorPos)
-        nextButton.isEnabled = viewModel.isNextButtonEnabled(state, cursorPos)
+        // Кнопки навигации всегда видны когда есть поиск
+        llMatchButtons.visibility = View.VISIBLE
+        
+        // Кнопки активны когда есть > 1 совпадение
+        prevButton.isEnabled = allMatches.isNotEmpty() && allMatches.size > 1
+        nextButton.isEnabled = allMatches.isNotEmpty() && allMatches.size > 1
+        
+        println("DEBUG: renderSearchResults: llMatchButtons.visibility=VISIBLE, prevEnabled=${prevButton.isEnabled}, nextEnabled=${nextButton.isEnabled}")
     }
 
     /**
@@ -650,12 +666,20 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
     
     /**
-     * Возвращает позицию курсора из фокусированного EditText в RecyclerView.
-     * Если нет фокусированного EditText или фокус на заголовке → возвращает -1.
-     * Если есть выделение текста → возвращает позицию начала выделения (значит навигация).
-     * Если курсор без выделения → возвращает -2 (значит ручной ввод).
+     * Возвращает информацию о фокусе: (цель фокуса, глобальная позиция курсора)
+     * Цель: "title", "content", или null
+     * Позиция: -1 (нет фокуса), -2 (курсор без выделения), >= 0 (позиция начала выделения)
      */
-    private fun getFocusedEditTextSelection(): Int {
+    private fun getActiveFocusInfo(): Pair<String?, Int> {
+        // Проверяем заголовок
+        if (titleEditText.hasFocus()) {
+            val start = titleEditText.selectionStart
+            val end = titleEditText.selectionEnd
+            val pos = if (start != end) start.coerceAtLeast(0) else -2
+            return "title" to pos
+        }
+        
+        // Проверяем блоки контента
         for (i in 0 until blockAdapter.itemCount) {
             val holder = binding.noteEditRecycler.findViewHolderForAdapterPosition(i)
             if (holder is TextBlockViewHolder) {
@@ -663,16 +687,16 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                 if (et?.hasFocus() == true) {
                     val start = et.selectionStart
                     val end = et.selectionEnd
-                    // Если есть выделение текста → это навигация (setSelection выделил match)
-                    if (start != end) {
-                        return start.coerceAtLeast(0)
-                    }
-                    // Если нет выделения → ручной ввод
-                    return -2
+                    val localPos = if (start != end) start.coerceAtLeast(0) else -2
+                    // Вычисляем глобальную позицию
+                    val globalOffset = blockAdapter.getBlockStartOffset(i)
+                    val globalPos = if (localPos == -2) -2 else globalOffset + localPos
+                    return "content" to globalPos
                 }
             }
         }
-        return -1
+        
+        return null to -1
     }
 
     private fun noteIsNotEmpty() =

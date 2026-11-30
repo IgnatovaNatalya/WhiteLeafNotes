@@ -27,6 +27,16 @@ class ContentBlockAdapter :
     private val debounceHandler = Handler(Looper.getMainLooper())
     private val debounceDelay = 500L // 500мс
     private val pendingUpdates = mutableMapOf<Int, String>() // position -> text
+    
+    private var onSearchTextChanged: (() -> Unit)? = null
+    var isSearchActive = false
+
+    /**
+     * Устанавливает callback для отмены поиска при изменении текста.
+     */
+    fun setOnSearchTextChanged(listener: () -> Unit) {
+        onSearchTextChanged = listener
+    }
 
     /**
      * Устанавливает callback для сохранения всей заметки.
@@ -155,6 +165,10 @@ class ContentBlockAdapter :
         // Передаём callback — debounce происходит внутри updateTextWithDebounce
         holder.bind(block) { pos, text ->
             updateTextWithDebounce(pos, text)
+            // Если поиск активен и текст изменился — отменяем поиск
+            if (isSearchActive) {
+                onSearchTextChanged?.invoke()
+            }
         }
     }
 
@@ -229,7 +243,7 @@ class ContentBlockAdapter :
     /**
      * Возвращает глобальное смещение начала блока в полном контенте.
      */
-    private fun getBlockStartOffset(position: Int): Int {
+    internal fun getBlockStartOffset(position: Int): Int {
         var offset = 0
         for (i in 0 until position) {
             val block = items.getOrNull(i)
