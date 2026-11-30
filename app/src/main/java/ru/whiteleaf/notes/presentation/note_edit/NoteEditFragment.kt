@@ -437,7 +437,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                 if (searchState != null) {
                     //результаты поиска
                     optionsButton.visibility = View.GONE
-                    println("DEBUG: NoteEditFragment: rendering matches, searchState=${searchState?.debugString()}")
+                    println("DEBUG: NoteEditFragment: rendering matches, searchState=${searchState.debugString()}")
                     renderSearchResults(searchState)
                 } else {
                     //Обычный вид
@@ -498,8 +498,6 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         }
     }
 
-
-
     private fun renderSearchResults(state: SearchState) {
         val note = viewModel.getNote() ?: return
         
@@ -530,14 +528,14 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
         buttonScroll.visibility = View.GONE
         
-        // Кнопки навигации всегда видны когда есть поиск
-        llMatchButtons.visibility = View.VISIBLE
+        // Кнопки навигации видны если несколько вхождений
+        llMatchButtons.visibility = if (allMatches.size > 1) View.VISIBLE else View.GONE
         
-        // Кнопки активны когда есть > 1 совпадение
-        prevButton.isEnabled = allMatches.isNotEmpty() && allMatches.size > 1
-        nextButton.isEnabled = allMatches.isNotEmpty() && allMatches.size > 1
+        // Кнопки активны когда есть > 1 совпадение и мы не на последнем
+        prevButton.isEnabled =  allMatches.size > 1 && state.currentMatchIndex > 0
+        nextButton.isEnabled =  allMatches.size > 1 && state.currentMatchIndex < allMatches.lastIndex
         
-        println("DEBUG: renderSearchResults: llMatchButtons.visibility=VISIBLE, prevEnabled=${prevButton.isEnabled}, nextEnabled=${nextButton.isEnabled}")
+        println("DEBUG: renderSearchResults: llMatchButtons.visibility=${llMatchButtons.visibility}, prevEnabled=${prevButton.isEnabled}, nextEnabled=${nextButton.isEnabled}")
     }
 
     /**
