@@ -45,7 +45,6 @@ import ru.whiteleaf.notes.presentation.root.RootActivity
 import ru.whiteleaf.notes.presentation.root.RootViewModel
 import ru.whiteleaf.notes.presentation.search.SearchableFragment
 import kotlin.getValue
-import kotlin.math.abs
 
 class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableFragment {
 
@@ -152,41 +151,29 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
         // Устанавливаем callback для обновления currentMatchIndex при тапе на блок текста
         blockAdapter.setOnSearchTap { position ->
-            // Находим ближайшее вхождение к позиции тапа
-            val state = viewModel.noteEditState.value
-            if (state is NoteEditState.Success &&
-                state.searchState != null
-            ) {
-                val searchState = state.searchState
+            val holder = binding.noteEditRecycler.findViewHolderForAdapterPosition(position)
+            if (holder is TextBlockViewHolder) {
+                val et = holder.getEditText()
+                val cursorInBlock = et?.selectionStart ?: 0
                 val globalOffset = blockAdapter.getBlockStartOffset(position)
-                val blockText = blockAdapter.getItem(position).let {
-                    if (it is ContentBlock.Text) it.text else ""
+                val globalCursorPos = globalOffset + cursorInBlock
+
+                val state = viewModel.noteEditState.value
+                if (state is NoteEditState.Success && state.searchState != null) {
+                    updateMatchButtonStates(state.searchState.matches, globalCursorPos)
                 }
-
-                // Ищем ближайшее вхождение к позиции тапа
-                var closestIndex = searchState.currentMatchIndex
-                var minDistance = Int.MAX_VALUE
-
-                for ((i, match) in searchState.matches.withIndex()) {
-                    if (match.target != SearchMatchTarget.CONTENT) continue
-
-                    // Вычисляем смещение этого match от начала блока
-                    val matchOffset = match.start - globalOffset
-                    val matchCenter = matchOffset + (match.end - matchOffset) / 2
-                    val tapCenter = blockText.length / 2
-
-                    val distance = abs(matchCenter - tapCenter)
-                    if (distance < minDistance) {
-                        minDistance = distance
-                        closestIndex = i
-                    }
-                }
-
-                println("DEBUG: NoteEditFragment: blockAdapter.setOnSearchTap: current index=$closestIndex")
-                // Обновляем currentMatchIndex
-                viewModel.updateCurrentMatchIndex(closestIndex)
             }
         }
+    }
+
+    private fun updateMatchButtonStates(matches: List<SearchMatch>, cursorPos: Int) {
+        if (matches.isEmpty()) {
+            llMatchButtons.visibility = View.GONE
+            return
+        }
+        llMatchButtons.visibility = if (matches.size > 1) View.VISIBLE else View.GONE
+        prevButton.isEnabled = matches.any { it.end <= cursorPos }
+        nextButton.isEnabled = matches.any { it.start >= cursorPos }
     }
 
     private fun setupSearchView() {
@@ -322,12 +309,10 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         binding.cancelButton.setOnClickListener { findNavController().popBackStack() }
 
         nextButton.setOnClickListener {
-            val (focusTarget, globalCursorPos) = getActiveFocusInfo()
-            viewModel.nextMatch(focusTarget, globalCursorPos)
+            viewModel.nextMatch(getActiveFocusInfo())
         }
         prevButton.setOnClickListener {
-            val (focusTarget, globalCursorPos) = getActiveFocusInfo()
-            viewModel.previousMatch(focusTarget, globalCursorPos)
+            viewModel.previousMatch(getActiveFocusInfo())
         }
     }
 
@@ -752,13 +737,12 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
      * Цель: "title", "content", или null
      * Позиция: -1 (нет фокуса), -2 (курсор без выделения), >= 0 (позиция начала выделения)
      */
-    private fun getActiveFocusInfo(): Pair<String?, Int> {
+    private fun getActiveFocusInfo(): FocusInfo {
         // Проверяем заголовок
         if (titleEditText.hasFocus()) {
             val start = titleEditText.selectionStart
             val end = titleEditText.selectionEnd
-            val pos = if (start != end) start.coerceAtLeast(0) else -2
-            return "title" to pos
+            return FocusInfo("title", start != end, start.coerceAtLeast(0))
         }
 
         // Проверяем блоки контента
@@ -769,16 +753,17 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                 if (et?.hasFocus() == true) {
                     val start = et.selectionStart
                     val end = et.selectionEnd
-                    val localPos = if (start != end) start.coerceAtLeast(0) else -2
-                    // Вычисляем глобальную позицию
                     val globalOffset = blockAdapter.getBlockStartOffset(i)
-                    val globalPos = if (localPos == -2) -2 else globalOffset + localPos
-                    return "content" to globalPos
+                    return FocusInfo(
+                        "content",
+                        start != end,
+                        globalOffset + start.coerceAtLeast(0)
+                    )
                 }
             }
         }
 
-        return null to -1
+        return FocusInfo(null, false, -1)
     }
 
     private fun noteIsNotEmpty() =

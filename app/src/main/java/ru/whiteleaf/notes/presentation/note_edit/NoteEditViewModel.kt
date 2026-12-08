@@ -140,19 +140,8 @@ class NoteEditViewModel(
         val note = currentNote ?: return
         postNote(note)
     }
-    
-    /**
-     * Обновляет currentMatchIndex при тапе пользователя на блок текста.
-     */
-    fun updateCurrentMatchIndex(newIndex: Int) {
-        val state = _noteEditState.value
-        if (state is NoteEditState.Success && state.searchState != null) {
-            val searchState = state.searchState
-            if (newIndex in searchState.matches.indices) {
-                postNoteAndSearch(searchState.query, searchState.matches, newIndex)
-            }
-        }
-    }
+
+
 
     // Навигация по совпадениям с учётом позиции курсора
     /**
@@ -162,7 +151,7 @@ class NoteEditViewModel(
      *   >= 0 с выделением → навигация setSelection, линейная навигация от currentMatchIndex
      *   -2 → ручной ввод (курсор без выделения), ищем относительно ближайшего вхождения к курсору
      */
-    fun nextMatch(focusTarget: String?, globalCursorPos: Int) {
+    fun nextMatch(focusInfo: FocusInfo) {
         val state = _noteEditState.value
         if (state is NoteEditState.Success && state.searchState != null) {
             val searchState = state.searchState
@@ -170,25 +159,25 @@ class NoteEditViewModel(
             val currentIndex = searchState.currentMatchIndex
 
             val newIndex = when {
-                focusTarget == null || globalCursorPos >= 0 -> {
-                    // Нет фокуса или есть выделение → линейно (не циклически)
+                // Нет фокуса или есть выделение (текущее совпадение выделено) → линейно
+                focusInfo.target == null || focusInfo.hasSelection -> {
                     if (currentIndex + 1 < searchState.matches.size) currentIndex + 1
-                    else currentIndex // Уже на последнем
+                    else currentIndex
                 }
-                globalCursorPos == -2 -> {
-                    // Ручной ввод → ищем следующее ПОСЛЕ курсора
+                // Курсор → первое совпадение, начинающееся не раньше курсора
+                else -> {
                     val nextFromCursor = searchState.matches.indexOfFirst {
-                        focusTarget == it.target.name.lowercase() && it.start > globalCursorPos
+                        it.target.name.lowercase() == focusInfo.target &&
+                                it.start >= focusInfo.globalPosition
                     }
-                    if (nextFromCursor >= 0) nextFromCursor else currentIndex // Нет следующего, остаёмся
+                    if (nextFromCursor >= 0) nextFromCursor else currentIndex
                 }
-                else -> if (currentIndex + 1 < searchState.matches.size) currentIndex + 1 else currentIndex
             }
             postNoteAndSearch(searchState.query, searchState.matches, newIndex)
         }
     }
 
-    fun previousMatch(focusTarget: String?, globalCursorPos: Int) {
+    fun previousMatch(focusInfo: FocusInfo) {
         val state = _noteEditState.value
         if (state is NoteEditState.Success && state.searchState != null) {
             val searchState = state.searchState
@@ -196,23 +185,18 @@ class NoteEditViewModel(
             val currentIndex = searchState.currentMatchIndex
 
             val newIndex = when {
-                focusTarget == null || globalCursorPos >= 0 -> {
-                    // Нет фокуса или есть выделение → линейно (не циклически)
+                focusInfo.target == null || focusInfo.hasSelection -> {
                     if (currentIndex - 1 >= 0) currentIndex - 1
-                    else currentIndex // Уже на первом
+                    else currentIndex
                 }
-                globalCursorPos == -2 -> {
-                    // Ручной ввод → ищем предыдущее ДО курсора
-                    var prevFromCursor = -1
-                    for (i in currentIndex - 1 downTo 0) {
-                        if (searchState.matches[i].start < globalCursorPos) {
-                            prevFromCursor = i
-                            break
-                        }
+
+                else -> {
+                    val prevFromCursor = searchState.matches.indexOfLast {
+                        it.target.name.lowercase() == focusInfo.target &&
+                                it.end <= focusInfo.globalPosition
                     }
-                    if (prevFromCursor >= 0) prevFromCursor else currentIndex // Нет предыдущего, остаёмся
+                    if (prevFromCursor >= 0) prevFromCursor else currentIndex
                 }
-                else -> if (currentIndex - 1 >= 0) currentIndex - 1 else currentIndex
             }
             postNoteAndSearch(searchState.query, searchState.matches, newIndex)
         }
@@ -229,25 +213,6 @@ class NoteEditViewModel(
         // Если нет совпадений после текущего → начинаем с первого
         return 0
     }
-    
-    /**
-     * Находит предыдущее совпадение ДО текущего.
-     * Используется когда пользователь вводит текст (курсор без выделения).
-     */
-    private fun findPreviousFromCursor(matches: List<SearchMatch>, currentIndex: Int): Int {
-        // Ищем последнее совпадение, которое заканчивается ДО начала текущего
-        var prevFromCurrent = -1
-        for (i in currentIndex - 1 downTo 0) {
-            if (matches[i].end < matches[currentIndex].start) {
-                prevFromCurrent = i
-                break
-            }
-        }
-        if (prevFromCurrent >= 0) return prevFromCurrent
-        // Если нет совпадений до текущего → идём к последнему
-        return matches.lastIndex
-    }
-
 
     private fun performSearch(query: String) {
         println("DEBUG: NoteEditVM: perform search, query=$query, startContent=$startContentPosition")
@@ -347,7 +312,7 @@ class NoteEditViewModel(
         println("DEBUG: NoteEditVM: Updating note content, current note: ${currentNote?.printDebug()}")
         val note = currentNote ?: return
         val updatedNote = note.copy(content = content)
-        
+
         viewModelScope.launch {
             try {
                 saveNoteContentUseCase(updatedNote)
@@ -369,9 +334,15 @@ class NoteEditViewModel(
      */
     fun updateNoteInFull(newTitle: String, newContent: String) {
         val note = currentNote ?: return
-        
-        println("DEBUG: NoteEditVM: updateNoteInFull: title='${note.title}' -> '$newTitle', content=${newContent.take(20)}")
-        
+
+        println(
+            "DEBUG: NoteEditVM: updateNoteInFull: title='${note.title}' -> '$newTitle', content=${
+                newContent.take(
+                    20
+                )
+            }"
+        )
+
         viewModelScope.launch {
             try {
                 currentNote = updateFullNoteUseCase(note, newTitle, newContent)
