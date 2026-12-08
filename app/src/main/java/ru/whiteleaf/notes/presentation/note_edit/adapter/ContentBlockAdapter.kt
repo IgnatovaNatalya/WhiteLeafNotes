@@ -29,6 +29,7 @@ class ContentBlockAdapter :
     private val pendingUpdates = mutableMapOf<Int, String>() // position -> text
     
     private var onSearchTextChanged: (() -> Unit)? = null
+    private var onSearchTap: ((Int) -> Unit)? = null // position -> block position
     var isSearchActive = false
 
     /**
@@ -36,6 +37,13 @@ class ContentBlockAdapter :
      */
     fun setOnSearchTextChanged(listener: () -> Unit) {
         onSearchTextChanged = listener
+    }
+
+    /**
+     * Устанавливает callback для обновления currentMatchIndex при тапе на блок текста.
+     */
+    fun setOnSearchTap(listener: (Int) -> Unit) {
+        onSearchTap = listener
     }
 
     /**
@@ -168,6 +176,14 @@ class ContentBlockAdapter :
             // Если поиск активен и текст изменился — отменяем поиск
             if (isSearchActive) {
                 onSearchTextChanged?.invoke()
+            }
+        }
+        
+        // Устанавливаем tag для отслеживания тапов
+        holder.itemView.setOnClickListener {
+            // Если поиск активен и пользователь тапнул на блок — обновляем currentMatchIndex
+            if (isSearchActive) {
+                onSearchTap?.invoke(position)
             }
         }
     }

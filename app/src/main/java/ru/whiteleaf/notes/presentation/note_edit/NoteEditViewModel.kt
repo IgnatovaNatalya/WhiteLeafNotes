@@ -140,6 +140,19 @@ class NoteEditViewModel(
         val note = currentNote ?: return
         postNote(note)
     }
+    
+    /**
+     * Обновляет currentMatchIndex при тапе пользователя на блок текста.
+     */
+    fun updateCurrentMatchIndex(newIndex: Int) {
+        val state = _noteEditState.value
+        if (state is NoteEditState.Success && state.searchState != null) {
+            val searchState = state.searchState
+            if (newIndex in searchState.matches.indices) {
+                postNoteAndSearch(searchState.query, searchState.matches, newIndex)
+            }
+        }
+    }
 
     // Навигация по совпадениям с учётом позиции курсора
     /**

@@ -53,7 +53,7 @@ class RootViewModel(
     }
 
     fun clearSearch() {
-        println("DEBUG: RootVM: search cleared")
+        println("DEBUG: RootVM: clearSearch()")
         _searchQuery.value = null
         _isSearchExpanded.value = false
     }

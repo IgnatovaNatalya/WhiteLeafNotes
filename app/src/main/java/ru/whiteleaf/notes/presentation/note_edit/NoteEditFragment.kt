@@ -36,6 +36,7 @@ import org.koin.core.parameter.parametersOf
 import ru.whiteleaf.notes.common.utils.DialogHelper.createChangeDateDialog
 import ru.whiteleaf.notes.common.utils.formatDate
 import ru.whiteleaf.notes.common.utils.hideKeyboard
+import ru.whiteleaf.notes.common.utils.showKeyboard
 import ru.whiteleaf.notes.common.utils.toggleSecurePreview
 import ru.whiteleaf.notes.domain.model.ContentBlock
 import ru.whiteleaf.notes.presentation.note_edit.adapter.ContentBlockAdapter
@@ -44,6 +45,7 @@ import ru.whiteleaf.notes.presentation.root.RootActivity
 import ru.whiteleaf.notes.presentation.root.RootViewModel
 import ru.whiteleaf.notes.presentation.search.SearchableFragment
 import kotlin.getValue
+import kotlin.math.abs
 
 class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableFragment {
 
@@ -57,7 +59,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
     private var isExternalSearch = false
 
-    private var isEditing = false
+    private var isTitleRendering = false
     private var notSaveOnPause = false
     private var wasInterrupted = false
 
@@ -80,7 +82,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
     private var focusObserver: ViewTreeObserver? = null
 
     private var highlightColor = 0
-    
+
     // Сохраняем поисковый запрос при потере фокуса для восстановления при возврате
     private var savedSearchQuery: String? = null
 
@@ -112,6 +114,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         if (args.searchQuery != null) isExternalSearch = true
 
         setupBlockAdapter()
+        setupTitleEditText()
         setupSecurityPreview()
         setupWindowFocusChangeListener(view)
         setupOptionsMenu()
@@ -140,10 +143,49 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
             }
             viewModel.updateNoteContent(content)
         }
-        
+
         // Устанавливаем callback для отмены поиска при изменении текста
         blockAdapter.setOnSearchTextChanged {
-            viewModel.onSearchCleared()
+            println("DEBUG: NoteEditFragment: blockAdapter.setOnSearchTextChanged^ cancel search")
+            (requireActivity() as RootActivity).cancelSearch()
+        }
+
+        // Устанавливаем callback для обновления currentMatchIndex при тапе на блок текста
+        blockAdapter.setOnSearchTap { position ->
+            // Находим ближайшее вхождение к позиции тапа
+            val state = viewModel.noteEditState.value
+            if (state is NoteEditState.Success &&
+                state.searchState != null
+            ) {
+                val searchState = state.searchState
+                val globalOffset = blockAdapter.getBlockStartOffset(position)
+                val blockText = blockAdapter.getItem(position).let {
+                    if (it is ContentBlock.Text) it.text else ""
+                }
+
+                // Ищем ближайшее вхождение к позиции тапа
+                var closestIndex = searchState.currentMatchIndex
+                var minDistance = Int.MAX_VALUE
+
+                for ((i, match) in searchState.matches.withIndex()) {
+                    if (match.target != SearchMatchTarget.CONTENT) continue
+
+                    // Вычисляем смещение этого match от начала блока
+                    val matchOffset = match.start - globalOffset
+                    val matchCenter = matchOffset + (match.end - matchOffset) / 2
+                    val tapCenter = blockText.length / 2
+
+                    val distance = abs(matchCenter - tapCenter)
+                    if (distance < minDistance) {
+                        minDistance = distance
+                        closestIndex = i
+                    }
+                }
+
+                println("DEBUG: NoteEditFragment: blockAdapter.setOnSearchTap: current index=$closestIndex")
+                // Обновляем currentMatchIndex
+                viewModel.updateCurrentMatchIndex(closestIndex)
+            }
         }
     }
 
@@ -199,7 +241,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
     fun onFocusChanged(hasFocus: Boolean) {
         if (!hasFocus) {
             //при переходе фокуса, клавиатура скрывается системой
-            
+
             // Сохраняем поисковый запрос, если поиск активен
             if (rootViewModel.isSearching()) {
                 savedSearchQuery = searchView.query.toString().takeIf { it.isNotEmpty() }
@@ -215,7 +257,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
             println("DEBUG: NoteEditFragment: Window focus received")
             viewModel.reloadNotePosition()
-            
+
             // Восстанавливаем поиск, если он был активен
             savedSearchQuery?.let { query ->
                 savedSearchQuery = null
@@ -241,7 +283,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
             scrollView = noteScrollView,
             button = buttonScroll
         )
-        
+
         // Также обновляем scroll position при скролле
         noteScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             viewModel.rememberNoteScrollPosition(scrollY)
@@ -279,11 +321,11 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
         binding.cancelButton.setOnClickListener { findNavController().popBackStack() }
 
-        nextButton.setOnClickListener { 
+        nextButton.setOnClickListener {
             val (focusTarget, globalCursorPos) = getActiveFocusInfo()
             viewModel.nextMatch(focusTarget, globalCursorPos)
         }
-        prevButton.setOnClickListener { 
+        prevButton.setOnClickListener {
             val (focusTarget, globalCursorPos) = getActiveFocusInfo()
             viewModel.previousMatch(focusTarget, globalCursorPos)
         }
@@ -305,17 +347,55 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
      * Очищает все подсветки (заголовок и контент).
      */
     private fun clearHighlights() {
+
         // Деактивируем режим поиска в адаптере
         blockAdapter.isSearchActive = false
-        
+
         // Очищаем заголовок - убираем Spannable, но сохраняем текст
+        isTitleRendering = true
         titleEditText.setText(titleEditText.text.toString())
-        
+        isTitleRendering = false
+
         // Очищаем контент в RecyclerView
         blockAdapter.clearAllHighlights(binding.noteEditRecycler)
-        
+
         // Снимаем выделение с заголовка
-        titleEditText.setSelection(0)
+        //titleEditText.setSelection(0)
+    }
+
+    /**
+     * Устанавливает слушатель для сохранения заголовка (если он изменился) после ухода фокуса,
+     * устанавливает TextWatcher на заголовок для отмены поиска при изменении текста.
+     */
+    private fun setupTitleEditText() {
+
+        titleEditText.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) viewModel.updateNoteTitleIfChanged(titleEditText.text.toString())
+        }
+
+        titleEditText.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                // Если поиск активен, но не в момент рендера заметки, и текст заголовка изменился —
+                // отменяем поиск, при этом сохраняем введенное название после отмены поиска и ставим курсор где он был
+                if (!isTitleRendering && blockAdapter.isSearchActive) {
+                    val pos = titleEditText.selectionStart
+                    val text = s.toString()
+                    val index = if (pos <= text.lastIndex) pos else 0
+                    titleEditText.clearFocus()
+                    println("DEBUG: NoteEditFragment: afterTextChanged: text=$text pos=$pos index=$index")
+
+                    (requireActivity() as RootActivity).cancelSearch()
+
+                    titleEditText.setText(text)
+                    titleEditText.setSelection(index)
+                    titleEditText.requestFocus()
+
+                    showKeyboard(titleEditText)
+                }
+            }
+        })
     }
 
     override fun onSearchQuerySubmitted(query: String) {
@@ -324,7 +404,8 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
     }
 
     override fun onSearchCleared() {
-        //clearHighlights()
+        println("DEBUG: NoteEditFragment: onSearchCleared()")
+        clearHighlights()
         viewModel.onSearchCleared()
         isExternalSearch = false
     }
@@ -401,7 +482,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
             is NoteEditState.Success -> {
                 val st =
                     if (state.searchState == null) "search state is null" else state.searchState.debugString()
-                println("DEBUG: NoteEditFragment: Rendering note, $st, isEditing=$isEditing")
+                println("DEBUG: NoteEditFragment: Rendering note, $st")
                 noteScrollView.visibility = View.VISIBLE
                 progressBar.visibility = View.GONE
                 noteBlocked.visibility = View.GONE
@@ -420,19 +501,15 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                 // Когда searchState == null (поиск отменён), используем текущий текст из titleEditText
                 // Это сохраняет изменения заголовка, сделанные пользователем во время поиска
                 val currentTitle = titleEditText.text.toString()
-                if (currentTitle.isEmpty()) {
-                    titleEditText.setText(note.title)
-                }
+                if (currentTitle.isEmpty()) titleEditText.setText(note.title)
+
                 binding.noteEditDate.text = formatDate(note.modifiedAt)
 
-                val searchState = state.searchState
-
-                // ВСЕГДА заполняем blockAdapter блоками из контента
-                // Это нужно для корректного сохранения при onPause
                 val blocks = ContentBlockParser.parse(note.content).takeIf { it.isNotEmpty() }
                     ?: listOf(ContentBlock.Text(""))
                 blockAdapter.submitList(blocks)
-                isEditing = false
+
+                val searchState = state.searchState
 
                 if (searchState != null) {
                     //результаты поиска
@@ -441,6 +518,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                     renderSearchResults(searchState)
                 } else {
                     //Обычный вид
+
                     optionsButton.visibility = View.VISIBLE
                     println("DEBUG: NoteEditFragment: rendering note no search")
 
@@ -500,12 +578,14 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
     private fun renderSearchResults(state: SearchState) {
         val note = viewModel.getNote() ?: return
-        
+
         println("DEBUG: renderSearchResults: matches.size=${state.matches.size}, currentMatchIndex=${state.currentMatchIndex}")
 
         // Устанавливаем заголовок с подсветкой всех TITLE match
+        isTitleRendering = true
         highlightAndSetTitle(note.title, state)
-        
+        isTitleRendering = false
+
         // Активируем режим поиска в адаптере
         blockAdapter.isSearchActive = true
 
@@ -516,25 +596,29 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
             binding.noteEditRecycler.post {
                 // Очищаем все подсветки контента
                 blockAdapter.clearAllHighlights(binding.noteEditRecycler)
-                
+
                 // Подсвечиваем ВСЕ CONTENT match ОДИН РАЗ
-                blockAdapter.highlightAllContentMatches(allMatches, highlightColor, binding.noteEditRecycler)
-                
+                blockAdapter.highlightAllContentMatches(
+                    allMatches,
+                    highlightColor,
+                    binding.noteEditRecycler
+                )
+
                 // Получаем текущий match и скроллим к нему
                 val currentMatch = allMatches[state.currentMatchIndex]
                 scrollToCurrentMatch(currentMatch)
             }
         }
 
-        buttonScroll.visibility = View.GONE
-        
+        //buttonScroll.visibility = View.GONE
+
         // Кнопки навигации видны если несколько вхождений
         llMatchButtons.visibility = if (allMatches.size > 1) View.VISIBLE else View.GONE
-        
+
         // Кнопки активны когда есть > 1 совпадение и мы не на последнем
-        prevButton.isEnabled =  allMatches.size > 1 && state.currentMatchIndex > 0
-        nextButton.isEnabled =  allMatches.size > 1 && state.currentMatchIndex < allMatches.lastIndex
-        
+        prevButton.isEnabled = allMatches.size > 1 && state.currentMatchIndex > 0
+        nextButton.isEnabled = allMatches.size > 1 && state.currentMatchIndex < allMatches.lastIndex
+
         println("DEBUG: renderSearchResults: llMatchButtons.visibility=${llMatchButtons.visibility}, prevEnabled=${prevButton.isEnabled}, nextEnabled=${nextButton.isEnabled}")
     }
 
@@ -544,7 +628,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
      */
     private fun highlightAndSetTitle(title: String, state: SearchState) {
         val spannable = android.text.SpannableString(title)
-        
+
         // Подсвечиваем все TITLE match одним цветом
         for ((start, end, target) in state.matches) {
             if (target == SearchMatchTarget.TITLE) {
@@ -558,9 +642,9 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                 }
             }
         }
-        
+
         titleEditText.setText(spannable, TextView.BufferType.SPANNABLE)
-        
+
         // Устанавливаем selection на текущий TITLE match (выделяем всю фразу)
         val currentMatch = state.matches[state.currentMatchIndex]
         if (currentMatch.target == SearchMatchTarget.TITLE) {
@@ -602,14 +686,14 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                     // Вычисляем локальные смещения для этого блока
                     val localStart = match.start - currentOffset
                     val localEnd = match.end - currentOffset
-                    
+
                     binding.noteEditRecycler.post {
                         val holder = binding.noteEditRecycler.findViewHolderForAdapterPosition(i)
                         if (holder is TextBlockViewHolder) {
                             // Скроллим NestedScrollView к этому блоку
                             val targetY = holder.itemView.top + noteScrollView.scrollY
                             noteScrollView.smoothScrollTo(0, targetY)
-                            
+
                             // Устанавливаем selection (подсветка уже есть)
                             val et = holder.getEditText()
                             if (et?.hasFocus() != true) {
@@ -662,7 +746,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
     private fun renderMessage(msg: String) =
         Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
-    
+
     /**
      * Возвращает информацию о фокусе: (цель фокуса, глобальная позиция курсора)
      * Цель: "title", "content", или null
@@ -676,7 +760,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
             val pos = if (start != end) start.coerceAtLeast(0) else -2
             return "title" to pos
         }
-        
+
         // Проверяем блоки контента
         for (i in 0 until blockAdapter.itemCount) {
             val holder = binding.noteEditRecycler.findViewHolderForAdapterPosition(i)
@@ -693,13 +777,13 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                 }
             }
         }
-        
+
         return null to -1
     }
 
     private fun noteIsNotEmpty() =
-        titleEditText.text.toString().trim() != "" || blockAdapter.currentList.any { 
-            it is ContentBlock.Text && it.text.isNotBlank() 
+        titleEditText.text.toString().trim() != "" || blockAdapter.currentList.any {
+            it is ContentBlock.Text && it.text.isNotBlank()
         }
 
     override fun onPause() {

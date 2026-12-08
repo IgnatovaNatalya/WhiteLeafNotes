@@ -436,7 +436,7 @@ class RootActivity : AppCompatActivity() {
     }
 
     fun cancelSearch() {
-        println("DEBUG: RootActivity: search cancelled")
+        println("DEBUG: RootActivity: search cancelSearch()")
         viewModel.clearSearch()
         toggleSearchView(false)
         searchView.isIconified = true
