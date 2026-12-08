@@ -241,7 +241,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         } else if (wasInterrupted) {
             wasInterrupted = false
             //contentEditText.clearFocus() //снимаем фокус с контента, чтобы клавиатура могла включиться потом
-
+            contentClearFocus()
             println("DEBUG: NoteEditFragment: Window focus received")
             viewModel.reloadNotePosition()
 
@@ -253,6 +253,16 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         }
     }
 
+    private fun contentClearFocus() {
+        for (i in 0 until blockAdapter.itemCount) {
+            val holder = binding.noteEditRecycler.findViewHolderForAdapterPosition(i)
+            if (holder is TextBlockViewHolder) {
+                val et = holder.getEditText()
+                if (et?.hasFocus() == true) { et.clearFocus(); break }
+            }
+        }
+
+    }
     private fun setupObservers() {
         viewModel.noteEditState.observe(viewLifecycleOwner) { state ->
             renderState(state)
@@ -319,6 +329,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
     override fun onSearchQueryChanged(query: String) {
         //не ищем пока не нажмет сабмит
         titleEditText.clearFocus()
+        contentClearFocus()
         //contentEditText.clearFocus()
         clearHighlights()
         viewModel.onSearchCleared()
