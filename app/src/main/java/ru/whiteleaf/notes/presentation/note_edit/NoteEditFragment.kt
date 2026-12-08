@@ -119,7 +119,6 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         setupOptionsMenu()
         setupObservers()
         setupScrollDown()
-        setupEditTexts()
         setupClickListeners()
         setupBackCallback()
         setupSearchView()
@@ -240,8 +239,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
             println("DEBUG: NoteEditFragment: Focus cleared")
         } else if (wasInterrupted) {
             wasInterrupted = false
-            //contentEditText.clearFocus() //снимаем фокус с контента, чтобы клавиатура могла включиться потом
-            contentClearFocus()
+            contentClearFocus() //снимаем фокус с контента, чтобы клавиатура могла включиться потом
             println("DEBUG: NoteEditFragment: Window focus received")
             viewModel.reloadNotePosition()
 
@@ -287,23 +285,6 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         }
     }
 
-    private fun setupEditTexts() {
-        // Обновляем состояние режима редактирования
-//        binding.noteEditRecycler.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
-//            override fun onChildViewAttachedToWindow(view: View) {
-//                if (view is EditText) {
-//                    RecyclerViewScrollManager.isEditingMode = true
-//                }
-//            }
-//
-//            override fun onChildViewDetachedFromWindow(view: View) {
-//                if (view is EditText) {
-//                    RecyclerViewScrollManager.isEditingMode = false
-//                }
-//            }
-//        })
-    }
-
     private fun setupClickListeners() {
 
         binding.noteEditDate.setOnClickListener { changeNoteDate() }
@@ -330,7 +311,6 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         //не ищем пока не нажмет сабмит
         titleEditText.clearFocus()
         contentClearFocus()
-        //contentEditText.clearFocus()
         clearHighlights()
         viewModel.onSearchCleared()
 
@@ -354,9 +334,6 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
 
         // Очищаем контент в RecyclerView
         blockAdapter.clearAllHighlights(binding.noteEditRecycler)
-
-        // Снимаем выделение с заголовка
-        //titleEditText.setSelection(0)
     }
 
     /**
@@ -381,7 +358,6 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                     val index = if (pos <= text.lastIndex) pos else 0
                     titleEditText.clearFocus()
                     println("DEBUG: NoteEditFragment: afterTextChanged: text=$text pos=$pos index=$index")
-
                     (requireActivity() as RootActivity).cancelSearch()
 
                     titleEditText.setText(text)

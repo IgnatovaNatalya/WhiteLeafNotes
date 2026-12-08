@@ -71,7 +71,7 @@ class NoteEditViewModel(
     }
 
     fun getEncryptionStatus(): Boolean {
-        return !notebookPath.isNullOrBlank() && isNotebookProtectedUseCase(notebookPath)
+        return notebookPath.isNullOrBlank() || isNotebookProtectedUseCase(notebookPath)
     }
 
 
@@ -142,15 +142,8 @@ class NoteEditViewModel(
     }
 
 
-
     // Навигация по совпадениям с учётом позиции курсора
-    /**
-     * @param focusTarget: "title", "content", или null (если фокуса нет)
-     * @param globalCursorPos: глобальная позиция курсора в тексте (-1 если нет фокуса, >=0 если есть)
-     *   -1 → фокус потерян, линейная навигация от currentMatchIndex
-     *   >= 0 с выделением → навигация setSelection, линейная навигация от currentMatchIndex
-     *   -2 → ручной ввод (курсор без выделения), ищем относительно ближайшего вхождения к курсору
-     */
+
     fun nextMatch(focusInfo: FocusInfo) {
         val state = _noteEditState.value
         if (state is NoteEditState.Success && state.searchState != null) {
@@ -202,17 +195,6 @@ class NoteEditViewModel(
         }
     }
 
-    /**
-     * Находит следующее совпадение ПОСЛЕ текущего.
-     * Используется когда пользователь вводит текст (курсор без выделения).
-     */
-    private fun findNextFromCursor(matches: List<SearchMatch>, currentIndex: Int): Int {
-        // Ищем первое совпадение, которое начинается ПОСЛЕ текущего
-        val nextFromCurrent = matches.indexOfFirst { it.start > matches[currentIndex].end }
-        if (nextFromCurrent >= 0) return nextFromCurrent
-        // Если нет совпадений после текущего → начинаем с первого
-        return 0
-    }
 
     private fun performSearch(query: String) {
         println("DEBUG: NoteEditVM: perform search, query=$query, startContent=$startContentPosition")
@@ -367,9 +349,9 @@ class NoteEditViewModel(
 
     fun unlockAndLoad(context: Context) {
         viewModelScope.launch {
-            val unlocked = if (notebookPath != null) unlockNotebookUseCase(
-                notebookPath, context, title = "Заметка защищена", reason = "Для разблокирования"
-            ) else true
+            val unlocked = if (getEncryptionStatus()) unlockNotebookUseCase(
+                notebookPath!!, context, title = "Заметка защищена", reason = "Для разблокирования"
+            ) else UnlockResult.Success
 
             if (unlocked == UnlockResult.Success) loadNote()
             else _noteEditState.postValue(NoteEditState.Blocked(false))
@@ -382,9 +364,9 @@ class NoteEditViewModel(
 
         viewModelScope.launch {
             try {
-                val unlocked = if (notebookPath != null) unlockNotebookUseCase(
-                    notebookPath, context, reason = "Для редактирования"
-                ) else true
+                val unlocked = if (getEncryptionStatus()) unlockNotebookUseCase(
+                    notebookPath!!, context, reason = "Для редактирования"
+                ) else UnlockResult.Success
 
                 if (unlocked == UnlockResult.Success) {
                     val newContent = pendingSaveContent
@@ -464,9 +446,13 @@ class NoteEditViewModel(
     fun shareNote(context: Context) {
         viewModelScope.launch {
             try {
-                val unlocked = if (getEncryptionStatus())
-                    unlockNotebookUseCase(notebookPath!!, context, reason = "Для экспорта")
-                else true
+
+                val unlocked =
+                    if (getEncryptionStatus())
+                        unlockNotebookUseCase(notebookPath!!, context, reason = "Для экспорта")
+                    else UnlockResult.Success
+
+                println("DEBUG: NoteEditVM: unlocked=$unlocked")
 
                 val note = currentNote ?: return@launch
 
@@ -488,7 +474,7 @@ class NoteEditViewModel(
             try {
                 val unlocked = if (getEncryptionStatus())
                     unlockNotebookUseCase(notebookPath!!, context, reason = "Для экспорта")
-                else true
+                else UnlockResult.Success
 
                 val file = shareNoteFileUseCase(note)
 
@@ -520,7 +506,7 @@ class NoteEditViewModel(
                     title = if (pathsToUnlock.size > 1) "Записные книжки защищены"
                     else if (pathsToUnlock[0] == notebookPath) "Записная книжка защищена" else "Записная книжка «${pathsToUnlock[0]}» защищена",
                     reason = "Для перемещения"
-                ) else true
+                ) else UnlockResult.Success
 
                 println("DEBUG: NoteEditVM: move note: unlocked=$unlocked")
 
