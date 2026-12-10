@@ -33,6 +33,29 @@ class ContentBlockAdapter :
     var isSearchActive = false
 
     /**
+     * Возвращает callback для отмены поиска при изменении текста.
+     * Используется в тестах.
+     */
+    internal val searchTextChangedCallback: (() -> Unit)?
+        get() = onSearchTextChanged
+
+    /**
+     * Возвращает callback для тапа на блок текста.
+     * Используется в тестах.
+     */
+    internal val searchTapCallback: ((Int) -> Unit)?
+        get() = onSearchTap
+
+    /**
+     * Очищает все отложенные debounce-задачи.
+     * Используется в тестах для синхронного завершения debounce.
+     */
+    internal fun clearDebounceHandlers() {
+        debounceHandler.removeCallbacksAndMessages(null)
+        pendingUpdates.clear()
+    }
+
+    /**
      * Устанавливает callback для отмены поиска при изменении текста.
      */
     fun setOnSearchTextChanged(listener: () -> Unit) {
