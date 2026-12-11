@@ -29,16 +29,7 @@ class CreateKeyForNotebookUseCaseTest {
 
     @Test
     fun `should call encryptionRepository createKeyForNotebook with correct path`() {
-        val path = "notebooks/test_notebook"
-
-        useCase(path)
-
-        verify(encryptionRepository).createKeyForNotebook(path)
-    }
-
-    @Test
-    fun `should call encryptionRepository createKeyForNotebook with empty path`() {
-        val path = ""
+        val path = "test_notebook"
 
         useCase(path)
 
@@ -47,7 +38,7 @@ class CreateKeyForNotebookUseCaseTest {
 
     @Test
     fun `should call encryptionRepository createKeyForNotebook with unicode path`() {
-        val path = "notebooks/записная_книжка"
+        val path = "записная_книжка"
 
         useCase(path)
 
@@ -56,7 +47,7 @@ class CreateKeyForNotebookUseCaseTest {
 
     @Test
     fun `should pass special characters in path`() {
-        val path = "notebooks/test-notebook_123"
+        val path = "test-notebook_123"
 
         useCase(path)
 

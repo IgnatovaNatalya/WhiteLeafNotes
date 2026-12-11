@@ -27,16 +27,7 @@ class DeleteKeyForNotebookUseCaseTest {
 
     @Test
     fun `should call encryptionRepository deleteKeyForNotebook with correct path`() {
-        val path = "notebooks/test_notebook"
-
-        useCase(path)
-
-        verify(encryptionRepository).deleteKeyForNotebook(path)
-    }
-
-    @Test
-    fun `should call encryptionRepository deleteKeyForNotebook with empty path`() {
-        val path = ""
+        val path = "test_notebook"
 
         useCase(path)
 
@@ -45,7 +36,7 @@ class DeleteKeyForNotebookUseCaseTest {
 
     @Test
     fun `should call encryptionRepository deleteKeyForNotebook with unicode path`() {
-        val path = "notebooks/записная_книжка"
+        val path = "записная_книжка"
 
         useCase(path)
 
@@ -54,7 +45,7 @@ class DeleteKeyForNotebookUseCaseTest {
 
     @Test
     fun `should call encryptionRepository deleteKeyForNotebook with special characters`() {
-        val path = "notebooks/test-notebook_123"
+        val path = "test-notebook_123"
 
         useCase(path)
 

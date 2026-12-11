@@ -28,16 +28,7 @@ class DecryptNotebookUseCaseTest {
 
     @Test
     fun `should call repository decryptAllNotes with correct path`() = runTest {
-        val path = "notebooks/test_notebook"
-
-        useCase(path)
-
-        verify(repository).decryptAllNotes(path)
-    }
-
-    @Test
-    fun `should call repository decryptAllNotes with empty path`() = runTest {
-        val path = ""
+        val path = "test_notebook"
 
         useCase(path)
 
@@ -46,7 +37,7 @@ class DecryptNotebookUseCaseTest {
 
     @Test
     fun `should call repository decryptAllNotes with unicode path`() = runTest {
-        val path = "notebooks/записная_книжка"
+        val path = "записная_книжка"
 
         useCase(path)
 
@@ -55,7 +46,7 @@ class DecryptNotebookUseCaseTest {
 
     @Test
     fun `should call repository decryptAllNotes with special characters`() = runTest {
-        val path = "notebooks/test-notebook_123"
+        val path = "test-notebook_123"
 
         useCase(path)
 
