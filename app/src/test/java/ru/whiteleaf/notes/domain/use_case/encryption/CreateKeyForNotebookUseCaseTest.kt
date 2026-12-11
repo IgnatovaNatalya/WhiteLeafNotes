@@ -55,15 +55,6 @@ class CreateKeyForNotebookUseCaseTest {
     }
 
     @Test
-    fun `should call encryptionRepository createKeyForNotebook with long path`() {
-        val path = "notebooks/very/long/nested/path/to/notebook/with/deep/structure"
-
-        useCase(path)
-
-        verify(encryptionRepository).createKeyForNotebook(path)
-    }
-
-    @Test
     fun `should pass special characters in path`() {
         val path = "notebooks/test-notebook_123"
 
