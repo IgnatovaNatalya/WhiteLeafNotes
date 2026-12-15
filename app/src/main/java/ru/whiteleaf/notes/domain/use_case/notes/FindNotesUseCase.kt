@@ -9,7 +9,7 @@ class FindNotesUseCase(private val repository: NotesRepository) {
     notebookPath: String? = null,
     query: String,
     notebooks: List<Notebook> = emptyList(),
-    searchInProtected: Boolean
+    searchInProtected: Boolean = false
     ): List<NoteFound> {
         return repository.findNotes(notebookPath, query, notebooks, searchInProtected)
     }
