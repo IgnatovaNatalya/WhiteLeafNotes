@@ -16,6 +16,19 @@ import ru.whiteleaf.notes.domain.model.ContentBlock
 object ContentBlockParser {
 
     /**
+     * Разделитель между блоками контента.
+     * 3 символа '\n' = 2 пустые строки между блоками.
+     * Например: "Block1\n\n\nBlock2" → 2 блока.
+     */
+    const val BLOCK_SEPARATOR = "\n\n\n"
+
+    /**
+     * Количество пустых строк, которое считается разделителем блоков.
+     * 2 пустые строки = 3 символа '\n' подряд.
+     */
+    const val EMPTY_LINES_REQUIRED = 2
+
+    /**
      * Парсит текст заметки в список блоков.
      * Блок заканчивается при встрече 2+ пустых строк подряд.
      */
@@ -41,7 +54,7 @@ object ContentBlockParser {
             when {
                 trimmed.isEmpty() -> {
                     emptyCount++
-                    if (emptyCount >= 2) {
+                    if (emptyCount >= EMPTY_LINES_REQUIRED) {
                         // 2+ пустых строки подряд → конец блока
                         flushTextBuffer()
                         emptyCount = 0
@@ -71,7 +84,7 @@ object ContentBlockParser {
      * Конвертирует список блоков обратно в обычный текст.
      */
     fun serialize(blocks: List<ContentBlock>): String {
-        return blocks.joinToString("\n\n") { block ->
+        return blocks.joinToString(BLOCK_SEPARATOR) { block ->
             when (block) {
                 is ContentBlock.Text -> block.text
                 is ContentBlock.Image -> block.imagePath
