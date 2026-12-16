@@ -34,7 +34,7 @@ object ContentBlockParser {
      */
     fun parse(content: String): List<ContentBlock> {
         if (content.isBlank()) return emptyList()
-        
+
         val lines = content.lines()
         val blocks = mutableListOf<ContentBlock>()
         val textBuffer = mutableListOf<String>()
@@ -42,6 +42,14 @@ object ContentBlockParser {
         var order = 0
 
         fun flushTextBuffer() {
+            if (textBuffer.isNotEmpty())
+                while (textBuffer.firstOrNull()?.isEmpty() == true)
+                    textBuffer.removeAt(0)
+
+            if (textBuffer.isNotEmpty())
+                while (textBuffer.lastOrNull()?.isEmpty() == true)
+                    textBuffer.removeAt(textBuffer.lastIndex)
+
             if (textBuffer.isNotEmpty()) {
                 blocks.add(ContentBlock.text(textBuffer.joinToString("\n"), order++))
                 textBuffer.clear()
@@ -50,7 +58,7 @@ object ContentBlockParser {
 
         for (line in lines) {
             val trimmed = line.trim()
-            
+
             when {
                 trimmed.isEmpty() -> {
                     emptyCount++
@@ -59,23 +67,23 @@ object ContentBlockParser {
                         flushTextBuffer()
                         emptyCount = 0
                     }
-                    // 1 пустая строка → продолжение блока, добавляем как пробел
-                    else {
-                        textBuffer.add("")
-                    }
+                    textBuffer.add("")
+                    // 1 пустая строка → продолжение блока (не добавляем, т.к. serialize не учитывает пустые строки внутри блока)
                 }
+
                 isImageUrl(trimmed) -> {
                     flushTextBuffer()
                     emptyCount = 0
                     blocks.add(ContentBlock.image(trimmed, order = order++))
                 }
+
                 else -> {
                     emptyCount = 0
                     textBuffer.add(line)
                 }
             }
         }
-        
+
         flushTextBuffer()
         return blocks
     }
@@ -98,7 +106,7 @@ object ContentBlockParser {
      */
     private fun isImageUrl(line: String): Boolean {
         return line.startsWith("http://") || line.startsWith("https://") ||
-               line.startsWith("file://") || line.startsWith("content://")
+                line.startsWith("file://") || line.startsWith("content://")
     }
 
     /**
