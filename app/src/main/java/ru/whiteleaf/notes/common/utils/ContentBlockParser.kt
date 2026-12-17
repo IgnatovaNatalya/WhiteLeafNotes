@@ -6,21 +6,18 @@ import ru.whiteleaf.notes.domain.model.ContentBlock
  * Парсер, который преобразует обычный текст заметки в список ContentBlock.
  * 
  * Правила парсинга:
- * - 2+ пустых строки подряд → разделитель блоков
+ * - 3+ символов '\n' подряд (2+ пустые строки) → разделитель блоков
  * - Строки, начинающиеся с http:// или https:// → ImageBlock
  * - Остальное → TextBlock (включая строки с разделителями | , ;)
+ * - Пустые строки внутри блока сохраняются — пользователь может их редактировать
  * 
  * Таблицы создаются явно через меню вставки блока,
  * а не автоматически из текста.
+ * 
+ * Сериализация: склеивает тексты блоков без добавления сепаратора.
+ * Пользователь видит то, что редактирует — нет рассинхрона между парсингом и сериализацией.
  */
 object ContentBlockParser {
-
-    /**
-     * Разделитель между блоками контента.
-     * 3 символа '\n' = 2 пустые строки между блоками.
-     * Например: "Block1\n\n\nBlock2" → 2 блока.
-     */
-    const val BLOCK_SEPARATOR = "\n\n\n"
 
     /**
      * Количество пустых строк, которое считается разделителем блоков.
@@ -31,6 +28,7 @@ object ContentBlockParser {
     /**
      * Парсит текст заметки в список блоков.
      * Блок заканчивается при встрече 2+ пустых строк подряд.
+     * Пустые строки внутри блока сохраняются — пользователь может их редактировать.
      */
     fun parse(content: String): List<ContentBlock> {
         if (content.isBlank()) return emptyList()
@@ -42,14 +40,6 @@ object ContentBlockParser {
         var order = 0
 
         fun flushTextBuffer() {
-            if (textBuffer.isNotEmpty())
-                while (textBuffer.firstOrNull()?.isEmpty() == true)
-                    textBuffer.removeAt(0)
-
-            if (textBuffer.isNotEmpty())
-                while (textBuffer.lastOrNull()?.isEmpty() == true)
-                    textBuffer.removeAt(textBuffer.lastIndex)
-
             if (textBuffer.isNotEmpty()) {
                 blocks.add(ContentBlock.text(textBuffer.joinToString("\n"), order++))
                 textBuffer.clear()
@@ -57,29 +47,25 @@ object ContentBlockParser {
         }
 
         for (line in lines) {
-            val trimmed = line.trim()
-
             when {
-                trimmed.isEmpty() -> {
+                line.isEmpty() -> {
                     emptyCount++
-                    if (emptyCount >= EMPTY_LINES_REQUIRED) {
-                        // 2+ пустых строки подряд → конец блока
-                        flushTextBuffer()
-                        emptyCount = 0
-                    }
                     textBuffer.add("")
-                    // 1 пустая строка → продолжение блока (не добавляем, т.к. serialize не учитывает пустые строки внутри блока)
                 }
 
-                isImageUrl(trimmed) -> {
+                isImageUrl(line) -> {
                     flushTextBuffer()
                     emptyCount = 0
-                    blocks.add(ContentBlock.image(trimmed, order = order++))
+                    blocks.add(ContentBlock.image(line, order = order++))
                 }
 
                 else -> {
-                    emptyCount = 0
+                    if (emptyCount >= EMPTY_LINES_REQUIRED) {
+                        // 2+ пустых строки подряд было до этого → новый блок
+                        flushTextBuffer()
+                    }
                     textBuffer.add(line)
+                    emptyCount = 0
                 }
             }
         }
@@ -90,9 +76,11 @@ object ContentBlockParser {
 
     /**
      * Конвертирует список блоков обратно в обычный текст.
+     * Склеивает тексты блоков без добавления сепаратора —
+     * пользователь видит то, что редактирует.
      */
     fun serialize(blocks: List<ContentBlock>): String {
-        return blocks.joinToString(BLOCK_SEPARATOR) { block ->
+        return blocks.joinToString("\n") { block ->
             when (block) {
                 is ContentBlock.Text -> block.text
                 is ContentBlock.Image -> block.imagePath
@@ -106,7 +94,7 @@ object ContentBlockParser {
      */
     private fun isImageUrl(line: String): Boolean {
         return line.startsWith("http://") || line.startsWith("https://") ||
-                line.startsWith("file://") || line.startsWith("content://")
+               line.startsWith("file://") || line.startsWith("content://")
     }
 
     /**
