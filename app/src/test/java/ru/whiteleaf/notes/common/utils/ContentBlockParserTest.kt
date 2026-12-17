@@ -45,7 +45,7 @@ class ContentBlockParserTest {
         assertEquals(2, result.size)
         assertTrue(result[0].isText())
         assertTrue(result[1].isText())
-        assertEquals("Paragraph 1\n", (result[0] as ContentBlock.Text).text)
+        assertEquals("Paragraph 1", (result[0] as ContentBlock.Text).text)
         assertEquals("Paragraph 2", (result[1] as ContentBlock.Text).text)
     }
 
@@ -222,12 +222,35 @@ class ContentBlockParserTest {
         val result = ContentBlockParser.parse(content)
         assertEquals(1, result.size)
         assertTrue(result[0].isText())
+        // Пустые строки с конца удаляются при flush
+        assertEquals("Text", (result[0] as ContentBlock.Text).text)
     }
 
     @Test
     fun `parse should keep pipe-separated values as text without trimming`() {
         val result = ContentBlockParser.parse("Name , Age \nAlice , 30")
         assertTrue(result[0].isText())
+        // Пустые строки с начала/конца удаляются, но пробелы внутри сохраняются
         assertEquals("Name , Age \nAlice , 30", (result[0] as ContentBlock.Text).text)
+    }
+
+    @Test
+    fun `parse should trim leading and trailing empty lines from block`() {
+        val content = "\n\n\nBlock text\n\n\n"
+        val result = ContentBlockParser.parse(content)
+        assertEquals(1, result.size)
+        assertTrue(result[0].isText())
+        // Пустые строки с начала и конца удаляются при flush
+        assertEquals("Block text", (result[0] as ContentBlock.Text).text)
+    }
+
+    @Test
+    fun `parse should preserve empty lines inside block`() {
+        val content = "Line 1\n\nLine 2"
+        val result = ContentBlockParser.parse(content)
+        assertEquals(1, result.size)
+        assertTrue(result[0].isText())
+        // Одинарная пустая строка внутри блока сохраняется
+        assertEquals("Line 1\n\nLine 2", (result[0] as ContentBlock.Text).text)
     }
 }
