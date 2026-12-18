@@ -132,13 +132,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         // Устанавливаем callback для сохранения заметки
         // Debounce (500мс) происходит автоматически внутри adapter при каждом изменении текста
         blockAdapter.setOnNoteSaved {
-            val content = blockAdapter.currentList.joinToString(ContentBlockParser.BLOCK_SEPARATOR) { block ->
-                when (block) {
-                    is ContentBlock.Text -> block.text
-                    is ContentBlock.Image -> block.imagePath
-                    is ContentBlock.Table -> block.rows.joinToString("\n") { it.joinToString("|") }
-                }
-            }
+            val content = ContentBlockParser.serialize(blockAdapter.currentList)
             viewModel.updateNoteContent(content)
         }
 
@@ -766,13 +760,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
             binding.noteEditRecycler.syncTextsFromRecyclerView(blockAdapter)
             // Сохраняем заголовок и контент атомарно через UpdateFullNoteUseCase
             val newTitle = titleEditText.text.toString()
-            val content = blockAdapter.currentList.joinToString(ContentBlockParser.BLOCK_SEPARATOR) { block ->
-                when (block) {
-                    is ContentBlock.Text -> block.text
-                    is ContentBlock.Image -> block.imagePath
-                    is ContentBlock.Table -> block.rows.joinToString("\n") { it.joinToString("|") }
-                }
-            }
+            val content = ContentBlockParser.serialize(blockAdapter.currentList)
             println("DEBUG: NoteEditFragment: onPause saving title='$newTitle', content='$content'")
             viewModel.updateNoteInFull(newTitle, content)
             viewModel.saveNoteScrollPosition(noteScrollView.scrollY)
