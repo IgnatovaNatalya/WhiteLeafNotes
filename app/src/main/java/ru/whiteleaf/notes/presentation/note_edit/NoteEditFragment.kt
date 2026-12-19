@@ -756,16 +756,15 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
         super.onPause()
 
         if (!notSaveOnPause) {
-            // Синхронизируем текст из всех EditText в RecyclerView
-            binding.noteEditRecycler.syncTextsFromRecyclerView(blockAdapter)
-            // Сохраняем заголовок и контент атомарно через UpdateFullNoteUseCase
+            //Сохраняем только название тк контент и так сохраняется при каждом вводе
             val newTitle = titleEditText.text.toString()
-            val content = ContentBlockParser.serialize(blockAdapter.currentList)
-            println("DEBUG: NoteEditFragment: onPause saving title='$newTitle', content='$content'")
-            viewModel.updateNoteInFull(newTitle, content)
+            println("DEBUG: NoteEditFragment: onPause saving title=$newTitle")
+
+            viewModel.updateNoteTitleIfChanged(newTitle)
             viewModel.saveNoteScrollPosition(noteScrollView.scrollY)
             viewModel.saveToRecent()
-        } else println("Debug: NoteEditFragment: Paused and not saved")
+        }
+        else println("Debug: NoteEditFragment: Paused and not saved")
     }
 
 

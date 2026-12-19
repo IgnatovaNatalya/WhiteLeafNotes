@@ -19,7 +19,7 @@ class BackSpaceFixEditText @JvmOverloads constructor(
         // mutable = false — не вмешиваемся в изменения текста
         return object : InputConnectionWrapper(base, false) {
             override fun sendKeyEvent(event: KeyEvent): Boolean {
-                Log.e("IME_DEBUG", "sendKeyEvent: keyCode=${event.keyCode}, action=${event.action}")
+                //Log.e("IME_DEBUG", "sendKeyEvent: keyCode=${event.keyCode}, action=${event.action}")
 
                 if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DEL) {
                     // Принудительно удаляем символ перед курсором
@@ -27,7 +27,7 @@ class BackSpaceFixEditText @JvmOverloads constructor(
                     val cursor = selectionStart
                     if (editable != null && cursor > 0) {
                         editable.delete(cursor - 1, cursor)
-                        Log.e("IME_DEBUG", "delete symbol(s)")
+                        //Log.e("IME_DEBUG", "delete symbol(s)")
                         return true // Событие обработано, дальше не передаем
                     }
                 }
@@ -35,7 +35,7 @@ class BackSpaceFixEditText @JvmOverloads constructor(
             }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                Log.e("IME_DEBUG", "deleteSurroundingText: before=$beforeLength, after=$afterLength")
+                //Log.e("IME_DEBUG", "deleteSurroundingText: before=$beforeLength, after=$afterLength")
                 return super.deleteSurroundingText(beforeLength, afterLength)
             }
 
@@ -49,12 +49,12 @@ class BackSpaceFixEditText @JvmOverloads constructor(
 //                return super.deleteSurroundingText(beforeLength, afterLength)
 //            }
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-                Log.e("IME_DEBUG", "commitText: text='$text'")
+                //Log.e("IME_DEBUG", "commitText: text='$text'")
                 return super.commitText(text, newCursorPosition)
             }
 
             override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
-                Log.e("IME_DEBUG", "setComposingText: text='$text'")
+                //Log.e("IME_DEBUG", "setComposingText: text='$text'")
                 return super.setComposingText(text, newCursorPosition)
             }
 

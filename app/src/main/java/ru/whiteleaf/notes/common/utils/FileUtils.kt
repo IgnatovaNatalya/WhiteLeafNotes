@@ -5,7 +5,8 @@ object FileUtils {
     const val FILE_NAME_PREFIX = "note_"
 
     fun sanitizeFileName(input: String): String {
-        val cleaned = input.replace(Regex("""[/\\:*?"<>|]"""), "")
+        //val cleaned = input.replace(Regex("""[/\\:*?"<>|]"""), "")
+        val cleaned = input.replace(Regex("""[/\\:*?"|]"""), "")
         return cleaned
     }
 

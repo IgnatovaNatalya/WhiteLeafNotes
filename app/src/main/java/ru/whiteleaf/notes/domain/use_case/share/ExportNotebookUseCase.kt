@@ -39,7 +39,7 @@ class ExportNotebookUseCase(
                 context,
                 "Записная книжка защищена",
                 "Для экспорта"
-            ) else true
+            ) else UnlockResult.Success
 
         return if (unlocked == UnlockResult.Success) {
             notesToExport.addAll(noteRepository.getNotes(notebookPath))

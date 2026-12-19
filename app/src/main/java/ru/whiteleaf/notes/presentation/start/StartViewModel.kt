@@ -346,7 +346,7 @@ class StartViewModel(
                         notebook.path, context,
                         reason = "Для переименования"
                     )
-                } else true
+                } else UnlockResult.Success
 
                 if (unlocked != UnlockResult.Success) {
                     postMessage("Не удалось подтвердить личность")
@@ -374,12 +374,17 @@ class StartViewModel(
                         if (isNotebookProtectedUseCase(targetNotebookPath)) unlockNotebookUseCase(
                             targetNotebookPath, context, title = "Целевая записная книжка защищена",
                             reason = "Для перемещения"
-                        ) else true
-                    else true
+                        ) else UnlockResult.Success
+                    else UnlockResult.Success
+
                 if (unlocked != UnlockResult.Success) {
-                    moveNoteUseCase(note, targetNotebookPath)
-                    loadData()
+                    postMessage("Не удалось подтвердить личность")
+                    return@launch
                 }
+
+                moveNoteUseCase(note, targetNotebookPath)
+                loadData()
+
             } catch (e: AuthenticationRequiredException) {
                 postMessage("Ошибка разблокировки")
                 println("DEBUG: StartVM: moveNote: AuthenticationRequiredException ${e.message}")
@@ -446,6 +451,7 @@ class StartViewModel(
                 }
                 val unlocked =
                     unlockNotebookUseCase(notebook.path, context, reason = "Для снятия защиты")
+
                 if (unlocked != UnlockResult.Success) {
                     postMessage("Не удалось подтвердить личность")
                     return@launch
@@ -486,9 +492,9 @@ class StartViewModel(
                 val unlocked = if (isNotebookProtectedUseCase(notebook.path)) {
                     unlockNotebookUseCase(notebook.path, context, reason = "Для удаления")
                 } else
-                    true
+                    UnlockResult.Success
 
-                if (unlocked != UnlockResult.Success) {
+                if (unlocked == UnlockResult.Success) {
                     deleteNotebookUseCase(notebook.path)
                     loadData()
                     postMessage("Записная книжка удалена")
