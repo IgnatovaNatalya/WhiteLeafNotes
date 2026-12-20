@@ -253,6 +253,7 @@ class NoteListViewModel(
             viewModelScope.launch {
                 val unlocked =
                     unlockNotebookUseCase(notebookPath, context, reason = target.toMessage())
+
                 if (unlocked == UnlockResult.Success) {
                     println("DEBUG: unlock notebook: success")
                     when (target) {
@@ -281,11 +282,11 @@ class NoteListViewModel(
                     return@launch
                 }
 
-                val locked = unlockNotebookUseCase(
+                val unLocked = unlockNotebookUseCase(
                     notebookPath, context, "Защита записной книжки", "Для защиты"
                 )
 
-                when (locked) {
+                when (unLocked) {
                     UnlockResult.Success -> {
                         createKeyForNotebookUseCase(notebookPath)
                         encryptNotebookUseCase(notebookPath)
@@ -297,7 +298,7 @@ class NoteListViewModel(
                         NoteListNavigationEvent.ShowDeviceNotSecure
                     )
 
-                    is UnlockResult.Error -> postMessage("Ошибка установки защиты ${locked.message}")
+                    is UnlockResult.Error -> postMessage("Ошибка установки защиты ${unLocked.message}")
                     UnlockResult.UserCancelled -> postMessage("Отмена установки защиты")
                 }
 
@@ -382,7 +383,7 @@ class NoteListViewModel(
                     title = if (pathsToUnlock.size > 1) "Записные книжки защищены"
                     else if (pathsToUnlock[0] == notebookPath) "Записная книжка защищена" else "Записная книжка «${pathsToUnlock[0]}» защищена",
                     reason = "Для перемещения"
-                ) else true
+                ) else UnlockResult.Success
 
                 println("DEBUG: NoteListVM: move note: unlocked=$unlocked")
 
