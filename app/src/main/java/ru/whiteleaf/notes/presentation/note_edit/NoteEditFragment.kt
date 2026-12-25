@@ -349,9 +349,9 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                 if (!isTitleRendering && blockAdapter.isSearchActive) {
                     val pos = titleEditText.selectionStart
                     val text = s.toString()
-                    val index = if (pos <= text.lastIndex) pos else 0
+                    val index = if (pos <= text.length) pos else 0
                     titleEditText.clearFocus()
-                    println("DEBUG: NoteEditFragment: afterTextChanged: text=$text pos=$pos index=$index")
+                    println("DEBUG: NoteEditFragment: afterTextChanged (search active, title not rendering): text=$text pos=$pos index=$index")
                     (requireActivity() as RootActivity).cancelSearch()
 
                     titleEditText.setText(text)
@@ -372,6 +372,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
     override fun onSearchCleared() {
         println("DEBUG: NoteEditFragment: onSearchCleared()")
         clearHighlights()
+        llMatchButtons.visibility = View.GONE
         viewModel.onSearchCleared()
         isExternalSearch = false
     }
@@ -464,8 +465,7 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                     btnLockIndicator.visibility = View.GONE
 
                 val note = state.note
-                // Когда searchState == null (поиск отменён), используем текущий текст из titleEditText
-                // Это сохраняет изменения заголовка, сделанные пользователем во время поиска
+
                 val currentTitle = titleEditText.text.toString()
                 if (currentTitle.isEmpty()) titleEditText.setText(note.title)
 
@@ -484,10 +484,8 @@ class NoteEditFragment : BindingFragment<FragmentNoteEditBinding>(), SearchableF
                     renderSearchResults(searchState)
                 } else {
                     //Обычный вид
-
                     optionsButton.visibility = View.VISIBLE
                     println("DEBUG: NoteEditFragment: rendering note no search")
-
                     noteScrollView.post { noteScrollView.scrollTo(0, state.scrollPosition) }
                     llMatchButtons.visibility = View.GONE
                 }

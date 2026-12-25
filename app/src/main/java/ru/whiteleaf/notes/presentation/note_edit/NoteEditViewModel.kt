@@ -137,8 +137,8 @@ class NoteEditViewModel(
 
     fun onSearchCleared() {
         currentSearchQuery = null
-        val note = currentNote ?: return
-        postNote(note)
+        //val note = currentNote ?: return
+        //postNote(note)
     }
 
 
